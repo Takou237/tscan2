@@ -741,7 +741,14 @@ def db_reindex_fingerprints() -> None:
 @app.command()
 def version() -> None:
     """Affiche la version de Tscan."""
-    typer.echo("Tscan 0.1.0 (semaines 5-6 -- corrélation, validation, scoring)")
+    from importlib.metadata import PackageNotFoundError
+    from importlib.metadata import version as pkg_version
+
+    try:
+        ver = pkg_version("tscan")
+    except PackageNotFoundError:
+        ver = "0.3.0"
+    typer.echo(f"Tscan {ver}")
 
 
 @app.command("init-db")

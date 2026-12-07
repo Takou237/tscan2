@@ -46,7 +46,10 @@ jobs:
           pip install -e ".[dev]" build
 
       - name: Lint with ruff
-        run: ruff check src tests
+        run: ruff check src tests scripts
+
+      - name: Check docs and version consistency (LOT-27)
+        run: python scripts/check_docs_consistency.py
 
       - name: Run pytest suite
         run: pytest --junitxml=junit-${{ matrix.os }}-${{ matrix.python-version }}.xml

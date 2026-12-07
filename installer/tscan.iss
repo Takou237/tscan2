@@ -4,7 +4,7 @@
 ; Prérequis : Inno Setup 6.x (https://jrsoftware.org/isinfo.php).
 ; Compiler avec : ISCC.exe installer\tscan.iss
 ;   ou l'IDE Inno Setup : ouvrir ce fichier puis Build > Compile.
-; Sortie : installer\Output\tscan-0.1.0-setup.exe
+; Sortie : installer\Output\tscan-0.3.0-setup.exe
 ;
 ; Choix de conception : installation PAR UTILISATEUR (sans droits
 ; administrateur), comme VS Code — dossier {localappdata}\Programs\Tscan,
@@ -15,7 +15,7 @@
 ; ----------------------------------------------------------------------------
 
 #define MyAppName "Tscan"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "ANTIC"
 #define MyAppExeName "tscan-gui.exe"
 #define MyAppCliName "tscan.exe"

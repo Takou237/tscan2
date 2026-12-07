@@ -12,6 +12,11 @@ Version courante : **0.1.0** — première version complète du MVP.
 
 ## [Unreleased]
 
+### Ajouté — Phase D : LOT-27 (Documentation, ADR et cohérence 0.3.0)
+- **Alignement de version `0.3.0`** : `tscan version` (`importlib.metadata`), `version_info.txt` et `installer/tscan.iss`.
+- **Architecture Decision Records (`docs/adr/`)** : index, modèle `0000-template.md` et ADR 0001 à 0003.
+- **Contrôle automatique de cohérence (`scripts/check_docs_consistency.py`, `tests/test_docs_consistency.py`)** : génération/vérification des compteurs dans `README.md`, validation des liens internes et des versions, intégré à `.github/workflows/ci.yml`.
+
 ### Ajouté — Renforcement anti-faux-positifs (Étape 3)
 - **Mémoire inter-scans des faux positifs (`correlation/fp_memory.py`, `correlation/service.py`, `orchestrator.py`)** : pré-étiquetage en `POTENTIAL_FALSE_POSITIVE` (`review_priority="low"`, invariant I4) des constats récurrents déjà classés `FALSE_POSITIVE` par un analyste sur la même cible.
 - **Benchmark étiqueté Précision/Rappel (`tests/test_anti_fp_boost_step3.py`)** : validation sur 5 pièges anti-FP et 2 vulnérabilités réelles (Précision 100 %, Rappel 100 %, 0 faux positif).

@@ -12,10 +12,14 @@ de réduire les faux positifs par corrélation et validation active non destruct
 
 ## Statut du projet
 
-✅ **Développement terminé — semaines 1 à 11 livrées et vérifiées (empaquetage PyInstaller + installeur Inno Setup produits le 28/09/2026) ; travaux de fin de stage : parité OWASP ZAP, démarche anti-faux-positifs complète (sentinelle anti soft-404 généralisée, analyse différentielle, re-vérification précise des en-têtes absents), publication sur GitHub, guide utilisateur, rapport de stage. État vérifié au 14/10/2026 : 387 tests verts, ruff propre, 54 règles YAML, 31 modules de détection. Tests manuels GUI UC1→UC5 exécutés, installation testée sur machine « propre », mode hors-ligne vérifié.**
+<!-- TSCAN:COUNTERS:START -->
+✅ **Version 0.3.0 — Phases A (0.2.0) et B (0.3.0) livrées** : **55** règles YAML (`rules/`), **31** modules de détection (`src/tscan_core/scan/detections/`), **72** fichiers de tests (`tests/test_*.py`), **3** ADR (`docs/adr/`).
+<!-- TSCAN:COUNTERS:END -->
+
+Décisions d'architecture : voir [docs/adr/README.md](docs/adr/README.md).
 
 Le cahier des charges complet (contexte, objectifs, étude de l'existant, besoins,
-architecture, technologies, planning) se trouve dans `docs/cahier_des_charges.pdf`.
+architecture, technologies, planning) se trouve dans [docs/cahier_des_charges.pdf](docs/cahier_des_charges.pdf).
 
 Fonctionnalités disponibles à ce stade :
 - Import de résultats Nuclei (JSONL), OWASP ZAP (JSON) et Nessus/OpenVAS (XML .nessus) vers le modèle pivot `Finding`
@@ -55,7 +59,7 @@ Produits dans `dist/` :
 - `tscan.exe` — CLI complète (~19 Mo)
 - `tscan-gui.exe` — application desktop (~58 Mo)
 
-Les règles de détection (`rules/`, 54 YAML) et la base de connaissances locale
+Les règles de détection (`rules/`, 55 YAML) et la base de connaissances locale
 (`knowledge/`) sont **embarquées dans les exécutables** et retrouvées à
 l'exécution via `tscan_core.app_paths.data_root()` (compatible développement
 et mode gelé PyInstaller). Le fichier `tscan.spec` est versionné pour
