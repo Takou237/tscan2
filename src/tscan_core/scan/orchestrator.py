@@ -143,6 +143,7 @@ def run_recon_scan(
     on_request=None,
     request_delay: float | None = None,
     interrupt: ScanInterrupt | None = None,
+    resume_scan_id: int | None = None,
 ) -> ScanOutcome:
     """Exécute le scan actif autorisé (reconnaissance + détections passives).
 
@@ -233,23 +234,47 @@ def run_recon_scan(
 
     rules = _load_rules_for(config)
 
-    started_at = datetime.now(UTC)
-    notify(on_event, "start", f"Scan actif démarré sur {config.target}", 0)
-    scan = Scan(
-        scan_type=ScanType.ACTIVE_SCAN,
-        source=ENGINE_SOURCE,
-        target=config.target,
-        target_id=engagement_target_id,
-        engagement_id=config.engagement_id,
-        auth_profile_id=auth_manager.profile.id if auth_manager is not None else None,
-        authorized=True,
-        safe_mode=config.safe_mode,
-        config_json=config.to_json(),
-    )
-    session.add(scan)
-    session.commit()  # le scan est tracé dès le départ, même si le réseau échoue
+    from tscan_core.scan.checkpoint import load_checkpoint, save_checkpoint
 
+    started_at = datetime.now(UTC)
     observations: dict = {}
+    ckpt = load_checkpoint(observations)
+    if resume_scan_id is not None:
+        scan = session.get(Scan, resume_scan_id)
+        if scan is None:
+            raise ScanConfigError(f"Scan #{resume_scan_id} introuvable pour reprise.")
+        if scan.target != config.target:
+            raise ScanConfigError(
+                f"Cible incohérente pour reprise du scan #{resume_scan_id} : "
+                f"{scan.target!r} != {config.target!r}."
+            )
+        if scan.recon_json:
+            try:
+                loaded = json.loads(scan.recon_json)
+                if isinstance(loaded, dict):
+                    observations = loaded
+            except json.JSONDecodeError:
+                observations = {}
+        ckpt = load_checkpoint(observations)
+        scan.finished_at = None
+        session.commit()
+        notify(on_event, "start", f"Reprise du scan #{scan.id} sur {config.target}", 0)
+    else:
+        notify(on_event, "start", f"Scan actif démarré sur {config.target}", 0)
+        scan = Scan(
+            scan_type=ScanType.ACTIVE_SCAN,
+            source=ENGINE_SOURCE,
+            target=config.target,
+            target_id=engagement_target_id,
+            engagement_id=config.engagement_id,
+            auth_profile_id=auth_manager.profile.id if auth_manager is not None else None,
+            authorized=True,
+            safe_mode=config.safe_mode,
+            config_json=config.to_json(),
+        )
+        session.add(scan)
+        session.commit()  # le scan est tracé dès le départ, même si le réseau échoue
+
     technologies: list[TechnologyMatch] = []
     findings: list[FindingInfo] = []
     if http_client is None:
@@ -296,46 +321,48 @@ def run_recon_scan(
         notify(on_event, "recon", f"GET {root.final_url} -> {root.status_code}", 10)
         check_deadline(config, started_at)
 
-        if config.scheme == "https":
-            notify(on_event, "tls", f"Sonde TLS {config.hostname}:{config.port}…", 15)
-            observations["tls"] = _probe_tls_observation(config)
-            notify(on_event, "tls", "Sonde TLS terminée", 15)
+        if "recon" not in ckpt.completed_stages:
+            if config.scheme == "https":
+                notify(on_event, "tls", f"Sonde TLS {config.hostname}:{config.port}…", 15)
+                observations["tls"] = _probe_tls_observation(config)
+                notify(on_event, "tls", "Sonde TLS terminée", 15)
 
-        check_deadline(config, started_at)
+            check_deadline(config, started_at)
 
-        if "fingerprint" in config.allowed_tests:
-            technologies = fingerprint.fingerprint_response(
-                root.headers, root.body, fingerprint.load_technologies()
-            )
-            for match in technologies:
-                session.add(
-                    TechnologyDetection(
-                        scan_id=scan.id,
-                        technology_name=match.name,
-                        label=match.label,
-                        version=match.version,
-                        cpe_alias=match.cpe_alias,
-                        source=match.source,
+            if "fingerprint" in config.allowed_tests:
+                technologies = fingerprint.fingerprint_response(
+                    root.headers, root.body, fingerprint.load_technologies()
+                )
+                for match in technologies:
+                    session.add(
+                        TechnologyDetection(
+                            scan_id=scan.id,
+                            technology_name=match.name,
+                            label=match.label,
+                            version=match.version,
+                            cpe_alias=match.cpe_alias,
+                            source=match.source,
+                        )
                     )
-                )
-            if technologies:
-                labels = ", ".join(
-                    f"{m.label} {m.version or ''}".strip() for m in technologies[:6]
-                )
-                notify(
-                    on_event,
-                    "fingerprint",
-                    f"Fingerprint : {len(technologies)} technologie(s) ({labels})",
-                    20,
-                )
-            else:
-                notify(on_event, "fingerprint", "Aucune technologie reconnue", 20)
+                if technologies:
+                    labels = ", ".join(
+                        f"{m.label} {m.version or ''}".strip() for m in technologies[:6]
+                    )
+                    notify(
+                        on_event,
+                        "fingerprint",
+                        f"Fingerprint : {len(technologies)} technologie(s) ({labels})",
+                        20,
+                    )
+                else:
+                    notify(on_event, "fingerprint", "Aucune technologie reconnue", 20)
 
-        if "components" in config.allowed_tests:
-            findings += _detect_vulnerable_components(session, scan, technologies, rules)
-            # Constats de composants visibles en direct depuis les autres
-            # connexions (interface), comme le reste du scan au fil de l'eau.
-            session.commit()
+            if "components" in config.allowed_tests:
+                findings += _detect_vulnerable_components(session, scan, technologies, rules)
+                # Constats de composants visibles en direct depuis les autres
+                # connexions (interface), comme le reste du scan au fil de l'eau.
+                session.commit()
+            save_checkpoint(session, scan, observations, "recon")
     except (ReconError, ScanConfigError) as exc:
         # ES-05 : un scan interrompu (réseau injoignable, durée maximale
 # atteinte) reste tracé, clôturé et daté, avant remontée de l'erreur.
@@ -380,31 +407,53 @@ def run_recon_scan(
     pages: dict[str, RootResponse] = {}
     if ("headers" in config.allowed_tests or "clickjacking" in config.allowed_tests
             or "bac" in config.allowed_tests or _ACTIVE_DETECTION_TESTS & config.allowed_tests):
-        try:
+        if "crawl" in ckpt.completed_stages:
             notify(
                 on_event,
                 "crawl",
-                f"Crawl de {config.target} (profondeur {config.crawl_max_depth})…",
-                20,
+                f"Reprise : crawl restauré ({len(ckpt.crawled_urls)} URL(s))",
+                35,
             )
-            pages = crawl(
-                client,
-                config.target,
-                max_depth=config.crawl_max_depth,
-                max_pages=config.crawl_max_pages,
-                max_duration_seconds=config.crawl_max_duration,
-                started_at=started_at,
-                observations=observations,
-                on_event=on_event,
-                concurrency=6,
-                interrupt=interrupt,
-            )
-            observations["crawl_stats"] = observations.get("crawl_stats", {})
-            observations["crawl_stats"]["pages_found"] = len(pages)
-            notify(on_event, "crawl", f"Crawl terminé : {len(pages)} page(s)", 35)
-        except ReconError as exc:
-            observations["crawl_error"] = str(exc)
-            notify(on_event, "crawl", f"Crawl interrompu : {exc}", None)
+            from tscan_core.recon.client import fetch_url
+
+            for cached_url in ckpt.crawled_urls:
+                if cached_url == root.final_url or cached_url == config.target:
+                    pages[cached_url] = root
+                else:
+                    try:
+                        pages[cached_url] = fetch_url(client, cached_url)
+                    except ReconError:
+                        continue
+        else:
+            try:
+                notify(
+                    on_event,
+                    "crawl",
+                    f"Crawl de {config.target} (profondeur {config.crawl_max_depth})…",
+                    20,
+                )
+                pages = crawl(
+                    client,
+                    config.target,
+                    max_depth=config.crawl_max_depth,
+                    max_pages=config.crawl_max_pages,
+                    max_duration_seconds=config.crawl_max_duration,
+                    started_at=started_at,
+                    observations=observations,
+                    on_event=on_event,
+                    concurrency=6,
+                    interrupt=interrupt,
+                )
+                observations["crawl_stats"] = observations.get("crawl_stats", {})
+                observations["crawl_stats"]["pages_found"] = len(pages)
+                if not interrupt.is_set():
+                    save_checkpoint(
+                        session, scan, observations, "crawl", crawled_urls=list(pages.keys())
+                    )
+                notify(on_event, "crawl", f"Crawl terminé : {len(pages)} page(s)", 35)
+            except ReconError as exc:
+                observations["crawl_error"] = str(exc)
+                notify(on_event, "crawl", f"Crawl interrompu : {exc}", None)
 
     # Un crawl stoppé manuellement (ScanInterrupt) arrête proprement le scan
     # avant les détections : les pages déjà crawleurs restent analysées.
@@ -412,7 +461,7 @@ def run_recon_scan(
     if interrupted:
         observations["crawl_stats"]["stopped_by_interrupt"] = True
 
-    if _CHECK_FAMILIES & config.allowed_tests and not interrupted:
+    if _CHECK_FAMILIES & config.allowed_tests and not interrupted and "checks" not in ckpt.completed_stages:
         try:
             check_findings, pages = _run_declarative_checks(
                 session,
@@ -436,6 +485,8 @@ def run_recon_scan(
                 f"{len(check_findings)} constat(s) déclaratif(s) (en-têtes, clickjacking, BAC)",
                 45,
             )
+            if not interrupt.is_set():
+                save_checkpoint(session, scan, observations, "checks")
         except ReconError as exc:
             # Une sonde de détection qui échoue sur le réseau ne doit pas
             # faire échouer tout le scan : le constat est tracé, le reste des
@@ -452,7 +503,11 @@ def run_recon_scan(
             interrupted = True
             observations["detections_error"] = f"Scan interrompu : durée maximale atteinte ({exc})."
 
-    if _ACTIVE_DETECTION_TESTS & config.allowed_tests and not interrupted:
+    if (
+        _ACTIVE_DETECTION_TESTS & config.allowed_tests
+        and not interrupted
+        and "active_detections" not in ckpt.completed_stages
+    ):
         if auth_manager is not None and auth_manager.ensure_authenticated(client):
             observations["auth"]["reauth_count"] = auth_manager.reauth_count
             notify(on_event, "auth", f"Session renouvelée ({auth_manager.profile.name})", None)
@@ -460,6 +515,8 @@ def run_recon_scan(
             findings += run_active_detections(
                 session, scan, config, root, client, observations, started_at, pages, on_event
             )
+            if not interrupt.is_set():
+                save_checkpoint(session, scan, observations, "active_detections")
         except ReconError as exc:
             observations["detections_error"] = str(exc)
         except ScanCancelledError:
@@ -473,7 +530,11 @@ def run_recon_scan(
             observations["detections_error"] = f"Scan interrompu : durée maximale atteinte ({exc})."
 
     reverify_stats = {"reproduced": 0, "potential_false_positives": 0, "probe_errors": 0}
-    if findings and not interrupted:
+    has_scan_findings = bool(findings) or (
+        resume_scan_id is not None
+        and session.query(Finding).filter(Finding.scan_id == scan.id).count() > 0
+    )
+    if has_scan_findings and not interrupted and "confirm" not in ckpt.completed_stages:
         try:
             notify(
                 on_event,
@@ -484,6 +545,8 @@ def run_recon_scan(
             reverify_stats = reverify_active_findings(
                 session, scan, config, client, observations, started_at, on_event
             )
+            if not interrupt.is_set():
+                save_checkpoint(session, scan, observations, "confirm")
         except ReconError as exc:
             # Sondes de re-vérification indisponibles (réseau) : les constats
             # concernés restent Probable ; le scan continue (ES-05).
@@ -535,7 +598,13 @@ def run_recon_scan(
 
     if scope_policy is not None and scope_policy.audit_log:
         observations["scope_audit"] = list(scope_policy.audit_log)
-    scan.recon_json = json.dumps(observations, ensure_ascii=False)
+    save_checkpoint(
+        session,
+        scan,
+        observations,
+        stage=None if interrupted else "done",
+        interrupted=interrupted,
+    )
     scan.finished_at = datetime.now(UTC)
     session.commit()
 

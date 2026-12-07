@@ -12,6 +12,10 @@ Version courante : **0.1.0** — première version complète du MVP.
 
 ## [Unreleased]
 
+### Ajouté — Phase D : LOT-26 (Fuzzing des parseurs et reprise de scan)
+- **Fuzzing Hypothesis des parseurs (`tests/test_importers_fuzz_hypothesis.py`, `importers/service.py`)** : tests par génération sur les 8 formats d'import et `--format auto` (octets arbitraires + mutations structurelles JSON/XML) garantissant l'absence d'exception non contrôlée (`ValueError` explicite).
+- **Points de reprise et reprise après interruption (`scan/checkpoint.py`, `scan/orchestrator.py`)** : sauvegarde de l'avancement par étape (`recon`, `crawl`, `checks`, `active_detections`, `confirm`, `done`) dans `recon_json['checkpoint']` et reprise ciblée via `resume_scan_id` sans re-crawler le site (`tests/test_scan_checkpoint_resume.py`).
+
 ### Ajouté — Phase D : LOT-25 (Couverture, mutation et E2E GUI)
 - **Tests GUI de bout en bout UC1–UC5 (`tests/test_gui_e2e_uc1_uc5.py`)** : automatisation headless (`pytest-qt` + `QT_QPA_PLATFORM=offscreen`) des 5 parcours utilisateur (liste/filtres/détail, correction I3, import/corrélation, scan actif sur labo, rapport HTML).
 - **Tests de mutation ciblés (`scripts/mutation_check.py`)** : 5 mutants critiques sur `status.py`, `correlation/scoring.py` et `risk/model.py` (5/5 tués).

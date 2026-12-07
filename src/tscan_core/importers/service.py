@@ -109,7 +109,12 @@ def import_file(session: Session, source: str, target: str, file_path: str | Pat
             f"Format d'import inconnu : {source!r}. Formats supportés : {SUPPORTED_FORMATS}."
         )
 
-    parsed_findings = parser(file_path)
+    try:
+        parsed_findings = parser(file_path)
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(f"Fichier {resolved_source} malformé ou illisible : {exc}") from exc
 
     scan = Scan(scan_type=ScanType.IMPORT, source=resolved_source, target=target)
     session.add(scan)
