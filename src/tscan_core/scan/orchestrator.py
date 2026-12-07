@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 import httpx
 from sqlalchemy.orm import Session
 
+from tscan_core.knowledge_base.finding_whitelist import apply_whitelist
 from tscan_core.knowledge_base.update_manager import lookup_component
 from tscan_core.models import (
     Evidence,
@@ -120,11 +121,13 @@ class ScanOutcome:
     technologies: list[TechnologyMatch]
     recon_observations: dict
     findings: list[FindingInfo] = field(default_factory=list)
-    # Re-vérification RF-23 : nombre de constats reproductibles et nombre de
-    # constats placés en potentiel faux positif (aucune confirmation : elle
-    # relève de l'analyste, RF-12).
+    # Re-vérification RF-23 et contrôles anti-faux-positifs : nombre de
+    # constats placés en potentiel faux positif. Les compteurs « visibles »
+    # tiennent compte de la whitelist d'affichage, sans supprimer les données.
     reproduced: int = 0
     potential_false_positives: int = 0
+    visible_potential_false_positives: int = 0
+    filtered_potential_false_positives: int = 0
     interrupted: bool = False
     # Journal structuré des requêtes HTTP du scan (format « History » ZAP),
     # à destination des interfaces : ID, horodatages WAT, méthode, URL, code,
@@ -163,11 +166,57 @@ def run_recon_scan(
     se clôture proprement (constats déjà enregistrés conservés) quand il est
     levé.
     """
-    if not config.authorized:  # ES-01
+    if not config.authorized and config.engagement_id is None:  # ES-01
         raise ScanConfigError(
-            "Scan refusé : aucune autorisation explicite pour la cible "
-            f"{config.target!r} (ES-01). Relancez avec --authorized après confirmation."
+            "Scan refusé : aucune autorisation explicite ni engagement actif pour la cible "
+            f"{config.target!r} (ES-01). Utilisez --engagement <id> (ou --authorized)."
         )
+
+    scope_policy = None
+    engagement_target_id = config.target_id
+    engagement_max_rps: float | None = None
+    if config.engagement_id is not None:
+        from tscan_core.models import Engagement
+        from tscan_core.scan.scope import ScopePolicy, validate_engagement_active
+
+        engagement = session.get(Engagement, config.engagement_id)
+        if engagement is None:
+            raise ScanConfigError(f"Engagement #{config.engagement_id} introuvable (ES-01).")
+        validate_engagement_active(engagement)
+        scope_policy = ScopePolicy.from_engagement(engagement)
+        ok_target, reason_target = scope_policy.check_url(config.target)
+        if not ok_target:
+            raise ScanConfigError(
+                f"Cible {config.target!r} hors périmètre de l'engagement #{engagement.id} : "
+                f"{reason_target}"
+            )
+        if engagement_target_id is None:
+            engagement_target_id = engagement.target_id
+        engagement_max_rps = engagement.max_rps
+
+    auth_manager = None
+    auth_ref = config.auth_profile_id if config.auth_profile_id is not None else config.auth_profile
+    if auth_ref is not None:
+        from tscan_core.scan.auth import AuthError, AuthSessionManager, get_auth_profile
+
+        profile = get_auth_profile(session, auth_ref)
+        if profile is None:
+            raise ScanConfigError(f"Profil d'authentification {auth_ref!r} introuvable.")
+        auth_manager = AuthSessionManager(profile)
+        if http_client is None:
+            if request_delay is None:
+                from tscan_core.recon.client import DEFAULT_REQUEST_DELAY
+
+                request_delay = DEFAULT_REQUEST_DELAY
+            if engagement_max_rps and engagement_max_rps > 0:
+                request_delay = max(request_delay, 1.0 / engagement_max_rps)
+            http_client = create_http_client(
+                verify_tls=config.verify_tls, request_delay=request_delay
+            )
+        try:
+            auth_manager.authenticate(http_client)
+        except AuthError as exc:
+            raise ScanConfigError(str(exc)) from exc
 
     # La sentinelle anti soft-404 des détections actives (P2) est calibrée
     # une fois par scan : le cache mémoire est réinitialisé ici pour qu'aucune
@@ -190,6 +239,9 @@ def run_recon_scan(
         scan_type=ScanType.ACTIVE_SCAN,
         source=ENGINE_SOURCE,
         target=config.target,
+        target_id=engagement_target_id,
+        engagement_id=config.engagement_id,
+        auth_profile_id=auth_manager.profile.id if auth_manager is not None else None,
         authorized=True,
         safe_mode=config.safe_mode,
         config_json=config.to_json(),
@@ -206,10 +258,14 @@ def run_recon_scan(
             from tscan_core.recon.client import DEFAULT_REQUEST_DELAY
 
             request_delay = DEFAULT_REQUEST_DELAY
+        if engagement_max_rps and engagement_max_rps > 0:
+            request_delay = max(request_delay, 1.0 / engagement_max_rps)
         http_client = create_http_client(
             verify_tls=config.verify_tls, request_delay=request_delay
         )
     client = http_client
+    if scope_policy is not None:
+        client._tscan_scope_policy = scope_policy  # type: ignore[attr-defined]
 
     # Journal structuré des requêtes (format « History » ZAP) : quand un
     # écouteur `on_request` est fourni (interface graphique), on branche un
@@ -228,6 +284,15 @@ def run_recon_scan(
             "body_truncated": root.body_truncated,
             "server_header": root.headers.get("server"),
         }
+        if auth_manager is not None:
+            renewed = auth_manager.ensure_authenticated(client, root)
+            observations["auth"] = {
+                "profile": auth_manager.profile.name,
+                "auth_type": auth_manager.profile.auth_type,
+                "reauth_count": auth_manager.reauth_count,
+            }
+            if renewed:
+                notify(on_event, "auth", f"Session renouvelée ({auth_manager.profile.name})", None)
         notify(on_event, "recon", f"GET {root.final_url} -> {root.status_code}", 10)
         check_deadline(config, started_at)
 
@@ -275,6 +340,8 @@ def run_recon_scan(
         # ES-05 : un scan interrompu (réseau injoignable, durée maximale
 # atteinte) reste tracé, clôturé et daté, avant remontée de l'erreur.
         observations["error"] = str(exc)
+        if scope_policy is not None and scope_policy.audit_log:
+            observations["scope_audit"] = list(scope_policy.audit_log)
         scan.recon_json = json.dumps(observations, ensure_ascii=False)
         scan.finished_at = datetime.now(UTC)
         session.commit()
@@ -386,6 +453,9 @@ def run_recon_scan(
             observations["detections_error"] = f"Scan interrompu : durée maximale atteinte ({exc})."
 
     if _ACTIVE_DETECTION_TESTS & config.allowed_tests and not interrupted:
+        if auth_manager is not None and auth_manager.ensure_authenticated(client):
+            observations["auth"]["reauth_count"] = auth_manager.reauth_count
+            notify(on_event, "auth", f"Session renouvelée ({auth_manager.profile.name})", None)
         try:
             findings += run_active_detections(
                 session, scan, config, root, client, observations, started_at, pages, on_event
@@ -436,7 +506,22 @@ def run_recon_scan(
     # : les écarts des re-runs RF-23 sont ainsi regroupés avec ceux de la
     # détection (une même sonde écartée deux fois = un constat au lieu de deux).
     abstained = persist_abstained_probes(session, scan, observations, on_event)
+    # Les sondes écartées deviennent elles aussi des Findings PFP : elles
+    # doivent entrer dans le même bilan que les contradictions RF-23.
+    findings.extend(abstained)
 
+    pfp_findings = (
+        session.query(Finding)
+        .filter(Finding.scan_id == scan.id, Finding.status == FindingStatus.POTENTIAL_FALSE_POSITIVE)
+        .all()
+    )
+    visible_pfp_findings = apply_whitelist(pfp_findings)
+    pfps = len(pfp_findings)
+    visible_pfps = len(visible_pfp_findings)
+    filtered_pfps = pfps - visible_pfps
+
+    if scope_policy is not None and scope_policy.audit_log:
+        observations["scope_audit"] = list(scope_policy.audit_log)
     scan.recon_json = json.dumps(observations, ensure_ascii=False)
     scan.finished_at = datetime.now(UTC)
     session.commit()
@@ -446,11 +531,9 @@ def run_recon_scan(
     # (SQLite ne stocke pas le fuseau), non soustraisible au départ UTC.
     duration = (datetime.now(UTC) - started_at).total_seconds()
     reproduced = reverify_stats["reproduced"]
-    pfps = reverify_stats["potential_false_positives"]
-    absorbed_text = (
-        f", {len(abstained)} sonde(s) écartée(s) affichée(s) en potentiel "
-        "faux positif"
-        if abstained
+    pfp_visibility = (
+        f" ({visible_pfps} affiché(s), {filtered_pfps} masqué(s) par la whitelist)"
+        if filtered_pfps
         else ""
     )
     if interrupted:
@@ -458,7 +541,8 @@ def run_recon_scan(
             on_event,
             "done",
             f"Scan interrompu par l'utilisateur après {duration:.1f}s — "
-            f"{len(findings)} constat(s) enregistré(s) (statut Probable){absorbed_text}.",
+            f"{len(findings)} constat(s) enregistré(s) — {reproduced} re-vérifié(s), "
+            f"{pfps} potentiel(s) faux positif(s){pfp_visibility}.",
             100,
         )
         return ScanOutcome(
@@ -470,15 +554,17 @@ def run_recon_scan(
             findings=findings,
             reproduced=reproduced,
             potential_false_positives=pfps,
+            visible_potential_false_positives=visible_pfps,
+            filtered_potential_false_positives=filtered_pfps,
             interrupted=True,
             request_log=request_log,
         )
     notify(
         on_event,
         "done",
-        f"Scan terminé en {duration:.1f}s — {len(findings)} constat(s) au statut "
-        f"Probable, {reproduced} re-vérifié(s) reproductible(s), {pfps} potentiel(s) "
-        f"faux positif(s){absorbed_text} — la confirmation finale relève de l'analyste.",
+        f"Scan terminé en {duration:.1f}s — {len(findings)} constat(s), "
+        f"{reproduced} re-vérifié(s) reproductible(s), {pfps} potentiel(s) "
+        f"faux positif(s){pfp_visibility} — la confirmation finale relève de l'analyste.",
         100,
     )
     return ScanOutcome(
@@ -490,6 +576,8 @@ def run_recon_scan(
         findings=findings,
         reproduced=reproduced,
         potential_false_positives=pfps,
+        visible_potential_false_positives=visible_pfps,
+        filtered_potential_false_positives=filtered_pfps,
         request_log=request_log,
     )
 

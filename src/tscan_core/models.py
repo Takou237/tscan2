@@ -62,6 +62,16 @@ class EvidenceType(str, enum.Enum):
     NOTE = "note"
 
 
+class CorroborationStatus(str, enum.Enum):
+    """Statut explicite de corroboration active d'un constat (LOT-14)."""
+
+    REPRODUCED = "reproduced"
+    NOT_REPRODUCED = "not_reproduced"
+    CONTRADICTED = "contradicted"
+    ERROR = "error"
+    SKIPPED = "skipped"
+
+
 class Scan(Base):
     """Un `Scan` représente un lot de résultats : soit un import externe
     (Nuclei, ZAP...), soit une exécution du moteur de scan actif de Tscan.
@@ -78,6 +88,9 @@ class Scan(Base):
     """Origine précise : 'nuclei', 'zap', 'nessus', ou 'tscan_engine'."""
 
     target: Mapped[str] = mapped_column(String(255), nullable=False)
+    target_id: Mapped[int | None] = mapped_column(ForeignKey("targets.id"), nullable=True)
+    engagement_id: Mapped[int | None] = mapped_column(ForeignKey("engagements.id"), nullable=True)
+    auth_profile_id: Mapped[int | None] = mapped_column(ForeignKey("auth_profiles.id"), nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -192,6 +205,24 @@ class Finding(Base):
     la requête décisive et de vérifier si le signal caractéristique se
     reproduit. Sérialisées en JSON, conservées telles quelles à la re-
     vérification pour distinguer un vrai constat d'un faux positif."""
+
+    fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    """Empreinte stable SHA-256 du constat pour le diff de scans (LOT-03)."""
+
+    fingerprint_version: Mapped[int | None] = mapped_column(nullable=True)
+    """Version de la formule d'empreinte utilisée pour ``fingerprint``."""
+
+    corroborated_sources_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    """Liste JSON des sources indépendantes corroborant ce constat (LOT-13)."""
+
+    corroboration_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    """Statut de corroboration active (LOT-14) : reproduced/not_reproduced/contradicted/error/skipped."""
+
+    review_priority: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    """Indicateur de priorité de revue analytique (LOT-14) : high/normal/low."""
+
+    corroboration_history_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    """Historique JSON des tentatives de corroboration et preuves associées (LOT-14)."""
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -318,6 +349,118 @@ class KevEntry(Base):
         return f"<KevEntry cve_id={self.cve_id} name={self.vulnerability_name!r}>"
 
 
+class EpssEntry(Base):
+    """Score EPSS (Exploit Prediction Scoring System) mis en cache localement (LOT-04).
+
+    Une entrée avec `epss_score=None` sert de sentinelle (I8) : la CVE a déjà
+    été interrogée et aucun score EPSS n'était disponible, évitant ainsi de
+    réinterroger le réseau inutilement avant expiration du TTL.
+    """
+
+    __tablename__ = "epss_entries"
+
+    cve_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    epss_score: Mapped[float | None] = mapped_column(nullable=True)
+    percentile: Mapped[float | None] = mapped_column(nullable=True)
+    score_date: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<EpssEntry cve_id={self.cve_id} epss={self.epss_score}>"
+
+
+class Target(Base):
+    """Actif cible normalisé et suivi dans le temps (LOT-11)."""
+
+    __tablename__ = "targets"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(String(500), nullable=False, unique=True)
+    host: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    tags: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    criticality: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    owner: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    engagements: Mapped[list[Engagement]] = relationship(
+        back_populates="target", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<Target id={self.id} url={self.url!r} criticality={self.criticality}>"
+
+
+class Engagement(Base):
+    """Mandat d'audit autorisé avec validité temporelle et périmètre (LOT-11, ES-01/ES-02)."""
+
+    __tablename__ = "engagements"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    target_id: Mapped[int | None] = mapped_column(ForeignKey("targets.id"), nullable=True)
+    mandate_ref: Mapped[str] = mapped_column(String(128), nullable=False)
+    client_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    authorized_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    max_rps: Mapped[float | None] = mapped_column(nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    target: Mapped[Target | None] = relationship(back_populates="engagements")
+    scope_rules: Mapped[list[ScopeRule]] = relationship(
+        back_populates="engagement", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<Engagement id={self.id} mandate={self.mandate_ref!r}>"
+
+
+class ScopeRule(Base):
+    """Règle d'inclusion ou d'exclusion de périmètre associée à un `Engagement` (LOT-11)."""
+
+    __tablename__ = "scope_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    engagement_id: Mapped[int] = mapped_column(ForeignKey("engagements.id"), nullable=False)
+    rule_type: Mapped[str] = mapped_column(String(16), nullable=False)  # allow | exclude
+    pattern_type: Mapped[str] = mapped_column(String(32), nullable=False)  # host | subdomain | path_prefix | url_prefix
+    pattern: Mapped[str] = mapped_column(String(500), nullable=False)
+    port: Mapped[int | None] = mapped_column(nullable=True)
+
+    engagement: Mapped[Engagement] = relationship(back_populates="scope_rules")
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<ScopeRule {self.rule_type} {self.pattern_type}={self.pattern!r}>"
+
+
+class AuthProfile(Base):
+    """Profil d'authentification pour scans authentifiés (LOT-10).
+
+    Les secrets ne sont jamais stockés en clair : `secret_ref` référence une
+    variable d'environnement (`env:VAR`) ou le trousseau système (`keyring:svc/user`).
+    Limites documentées : MFA et CAPTCHA ne sont pas pris en charge.
+    """
+
+    __tablename__ = "auth_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    auth_type: Mapped[str] = mapped_column(String(32), nullable=False)  # form | basic | bearer | cookie | headers
+    target_pattern: Mapped[str] = mapped_column(String(500), nullable=False)
+    login_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    username_field: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    password_field: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    username_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    secret_ref: Mapped[str] = mapped_column(String(255), nullable=False)
+    header_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    success_rule: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    ttl_seconds: Mapped[int] = mapped_column(default=1800, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return f"<AuthProfile id={self.id} name={self.name!r} type={self.auth_type}>"
+
+
 class TechnologyDetection(Base):
     """Technologie détectée sur une cible lors de la phase de reconnaissance
     (RF-15, RF-16).
@@ -352,4 +495,55 @@ class TechnologyDetection(Base):
             f"<TechnologyDetection id={self.id} name={self.technology_name!r} "
             f"version={self.version!r} scan_id={self.scan_id}>"
         )
+
+
+class Schedule(Base):
+    """Planification de scan récurrent (LOT-12)."""
+
+    __tablename__ = "schedules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    target: Mapped[str] = mapped_column(String(2048), nullable=False)
+    engagement_id: Mapped[int | None] = mapped_column(ForeignKey("engagements.id"), nullable=True)
+    auth_profile_id: Mapped[int | None] = mapped_column(ForeignKey("auth_profiles.id"), nullable=True)
+    frequency: Mapped[str] = mapped_column(String(32), default="daily", nullable=False)
+    interval_minutes: Mapped[int] = mapped_column(default=1440, nullable=False)
+    test_types_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class NotificationRule(Base):
+    """Règle de notification sur événements de scan / SLA (LOT-12)."""
+
+    __tablename__ = "notification_rules"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    event: Mapped[str] = mapped_column(String(32), nullable=False)
+    min_severity: Mapped[str] = mapped_column(String(16), default="low", nullable=False)
+    channel_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    config_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
+class NotificationDelivery(Base):
+    """File locale et historique de livraison des notifications (LOT-12)."""
+
+    __tablename__ = "notification_deliveries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("notification_rules.id"), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    dedup_key: Mapped[str] = mapped_column(String(192), nullable=False, index=True)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    attempts: Mapped[int] = mapped_column(default=0, nullable=False)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

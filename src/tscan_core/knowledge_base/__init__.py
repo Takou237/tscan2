@@ -1,4 +1,10 @@
 from tscan_core.knowledge_base.cwe_reference import CweEntry, load_cwe_reference
+from tscan_core.knowledge_base.epss_client import (
+    EpssClientError,
+    EpssRecord,
+    compute_risk_score,
+    fetch_epss_scores,
+)
 from tscan_core.knowledge_base.finding_whitelist import (
     Whitelist,
     WhitelistError,
@@ -18,13 +24,18 @@ from tscan_core.knowledge_base.nvd_client import CveRecord, NvdClientError, sear
 from tscan_core.knowledge_base.update_manager import (
     UpdateManagerError,
     check_kev,
+    collect_known_cve_ids,
+    get_epss_cached,
     lookup_component,
+    update_epss_for_cves,
     update_kev_catalog,
 )
 
 __all__ = [
     "CveRecord",
     "CweEntry",
+    "EpssClientError",
+    "EpssRecord",
     "FpSignatureCategory",
     "FpSignaturesError",
     "KevClientError",
@@ -36,13 +47,18 @@ __all__ = [
     "WhitelistRule",
     "apply_whitelist",
     "check_kev",
+    "collect_known_cve_ids",
+    "compute_risk_score",
+    "fetch_epss_scores",
     "fetch_kev_catalog",
     "finding_matches_whitelist",
     "get_category",
+    "get_epss_cached",
     "load_cwe_reference",
     "load_fp_signatures",
     "load_whitelist",
     "lookup_component",
     "search_cve_by_keyword",
+    "update_epss_for_cves",
     "update_kev_catalog",
 ]

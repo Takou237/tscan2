@@ -44,14 +44,14 @@ sources externes de connaissances.
 |  -> Findings       matcher + scoring    re-vérification    HTML/MD    |
 |                                                                       |
 |  knowledge_base/   rule_engine/        recon/          status.py      |
-|  NVD/KEV/CWE/CPE   54 règles YAML      client/crawl    statuts+scores |
+|  NVD/KEV/CWE/CPE   55 règles YAML      client/crawl    statuts+scores |
 |  cache local        (chargeur dyn.)    fingerprint                    |
 +-----------------------------------------------------------------------+
                      |
                      v
 +-----------------------------------------------------------------------+
 |                            Stockage local                             |
-|   SQLite (~/.tscan/tscan.db)   rules/*.yaml (54)   knowledge/*.yaml   |
+|   SQLite (~/.tscan/tscan.db)   rules/*.yaml (55)   knowledge/*.yaml   |
 |   8 tables : scans, findings, evidences, status_history,              |
 |   rules, cached_cves, kev_entries, technology_detections              |
 +-----------------------------------------------------------------------+
@@ -98,7 +98,7 @@ collecteur `RequestHistory` (chaque requête émise : ID, méthode, URL, code).
 | `importers/` | Parseurs Nuclei (JSONL), ZAP (JSON), Nessus/OpenVAS (XML), service d'import, service de ré-observation des imports | `import_file(session, source, target, path)` ; registre `_PARSERS` = `{"nuclei": parse_nuclei_jsonl, "zap": parse_zap_json, "nessus": parse_nessus_xml, "openvas": parse_nessus_xml}` |
 | `correlation/` | Pré-filtrage contextuel, regroupement multi-sources, scoring explicable | `run_correlation(session, target, reobserve)` ; `matcher.correlate()` (2 passes : URL exacte, puis titre+catégorie+hôte avec synonymes FR↔EN) ; `scoring.score_finding()` |
 | `scan/` | Orchestrateur du scan actif, configuration/périmètre, checks déclaratifs, confirmation active, interruption, progression, journal de requêtes | `run_recon_scan(session, config, ...)` ; `ScanConfig` (validation ES-01/02) ; `reverify_active_findings()` (RF-23) |
-| `scan/detections/` | 23 modules de détection + `probe.py` (sondes bornées : `MAX_PROBE_PAGES = 12`, `MAX_PARAMS_PER_SCAN = 10`) | Chaque famille expose `run(config, client, root, ...) -> list[DetectionResult]` |
+| `scan/detections/` | 31 modules de détection, dont `probe.py` (sondes bornées : `MAX_PROBE_PAGES = 12`, `MAX_PARAMS_PER_SCAN = 10`) | Chaque famille expose `run(config, client, root, ...) -> list[DetectionResult]` |
 | `recon/` | Client HTTP borné (timeout, 3 redirections, pacing, rotation d'User-Agent, décompression Brotli), crawler, fingerprinting, TLS | `client.py`, `crawler.py`, `fingerprint.py`, `tls.py` |
 | `rule_engine/` | Schéma de règle + chargeur dynamique + synchronisation en base | `load_rules()` lit tous les `rules/*.yaml` ; aucune règle codée en dur |
 | `knowledge_base/` | NVD (à la demande + cache), CISA KEV (synchronisation), CWE, alias CPE, signatures de faux positifs, gestionnaire de mises à jour | `lookup_component()`, `update_kev_catalog()` ; garde-fous d'intégrité ES-11 (`kev_client.py`, `nvd_client.py`) |
@@ -135,11 +135,13 @@ par le moteur de scan — converge vers ce modèle unique, ce qui rend la corré
 scoring indépendants du format d'origine (décision 10.4 respectée).
 
 **Sémantique des statuts (verrouillée semaine 11).** Le moteur pose `Probable` (import
-corrélé ou scan actif) et `Potentiel faux positif` (fait décisif contredit à la
-re-vérification). Il ne pose **jamais** `Confirmée` : le plafond automatique est 0,85.
-Les verdicts `Confirmée` (0,95), `Potentiel faux positif` (0,20) et `Faux positif`
-(0,00) sont des décisions humaines portées par `status.correct_status_manually()`, qui
-ajuste statut, score et explication, et trace le tout dans `status_history`.
+corrélé ou constat dont le fait est reproduit au scan actif) et `Potentiel faux positif`
+pour tout constat actif non re-vérifié avec succès. Il ne pose **jamais** `Confirmée` :
+le plafond automatique est 0,85.
+`Confirmée` (0,95) et `Faux positif` (0,00) sont des décisions humaines portées par
+`status.correct_status_manually()` ; l'analyste peut aussi reprendre un `Potentiel faux
+positif` automatique et fixer son score à 0,20. Chaque correction ajuste statut, score
+et explication, et trace le tout dans `status_history`.
 
 ## 4. Flux de données
 
@@ -180,9 +182,9 @@ ScanConfig (cible, autorisation ES-01, bornes ES-02, --tests)
                              plafonnés (probe.MAX_PROBE_PAGES, fuzzing.MAX_PARAMS),
                              **persistance au fil de l'eau** (commit par famille)
        6. re-vérification    confirmation.reverify_active_findings() (RF-23) :
-                             fait reproduit -> score renforcé (≤ 0,85, statut
-                             inchangé) ; fait contredit -> Potentiel faux positif ;
-                             sonde en échec -> constat laissé tel quel (ES-05)
+                              fait reproduit -> score renforcé (≤ 0,85, statut
+                              inchangé) ; fait non reproduit ou sonde en échec ->
+                              Potentiel faux positif (ES-05)
   -> ScanOutcome             bilan : constats, reproduits/PFP, technologies,
                              avertissement de blocage anti-bot (scan.blocking)
 ```
@@ -221,7 +223,7 @@ Réalisation de la décision 10.3 :
    prévus (`content_text`, `content_path`) ; en pratique les preuves du MVP sont courtes
    et stockées en base. Le mécanisme fichiers reste disponible et le contrat est respecté.
 2. **Étendue des détections.** Le périmètre prévisionnel (5 familles MVP + familles
-   complémentaires) a été dépassé : 23 modules de détection et 54 règles, dont un bundle
+   complémentaires) a été dépassé : 31 modules de détection et 55 règles, dont un bundle
    de parité passive OWASP ZAP. Les familles à risque prévues à la marge (SSTI, cmd
    injection, path traversal, open redirect, header injection, weak hash) sont implémentées
    en mode strictement bénin ; la sonde SSRF ne génère aucun réseau sortant (URL vers la
@@ -267,7 +269,7 @@ Traduction structurelle des exigences du chapitre 9 du cahier des charges :
 
 ## 8. Tests et qualité
 
-**348 tests pytest verts** (suite complète exécutée le 02/10/2026, 3 min 52 s), `ruff`
+**387 tests pytest verts** (suite complète exécutée le 14/10/2026), `ruff`
 propre sur `src/` et `tests/`. Organisation :
 
 - **Par module du cœur** : parseurs (`test_importer_*.py`), corrélation/matching

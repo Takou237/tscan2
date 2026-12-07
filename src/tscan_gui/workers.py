@@ -193,6 +193,9 @@ def scan_task(scan_kwargs: dict) -> tuple[Callable[[Any], dict], Any]:
             "scan_id": outcome.scan_id,
             "target": outcome.target,
             "findings": len(outcome.findings),
+            "potential_false_positives": outcome.potential_false_positives,
+            "visible_potential_false_positives": outcome.visible_potential_false_positives,
+            "filtered_potential_false_positives": outcome.filtered_potential_false_positives,
             "interrupted": outcome.interrupted,
             "blocked": _target_blocked(outcome.recon_observations),
         }
@@ -221,13 +224,15 @@ def report_task(
     """
 
     def run(session, emit=None, on_request=None) -> dict:
-        from tscan_core.reporting import generate_report
-        from tscan_core.reporting.render_html import render_html
-        from tscan_core.reporting.render_markdown import render_markdown
+        from tscan_core.reporting import generate_report, render_report
 
         report = generate_report(session, target=target)
-        rendered = render_html(report) if fmt == "html" else render_markdown(report)
-        Path(output_path).write_text(rendered, encoding="utf-8")
+        rendered = render_report(report, fmt)
+        out_path = Path(output_path)
+        if isinstance(rendered, bytes):
+            out_path.write_bytes(rendered)
+        else:
+            out_path.write_text(rendered, encoding="utf-8")
         return {
             "path": str(output_path),
             "chars": len(rendered),

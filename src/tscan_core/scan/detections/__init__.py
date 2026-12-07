@@ -113,6 +113,8 @@ def persist_result(
     jamais confirmer — « Confirmée » est une décision d'analyste (RF-12).
     """
     base_score = _base_score_for(result.rule_id)
+    from tscan_core.history.diff import FINGERPRINT_VERSION, compute_finding_fingerprint
+
     finding = Finding(
         scan_id=scan.id,
         rule_id=result.rule_id,
@@ -124,6 +126,8 @@ def persist_result(
         status=FindingStatus.PROBABLE,
         confidence_score=base_score,
     )
+    finding.fingerprint = compute_finding_fingerprint(finding, target=scan.target)
+    finding.fingerprint_version = FINGERPRINT_VERSION
     finding.score_explanation = json.dumps(
         [
             "Constat produit par le moteur de scan actif de Tscan.",
@@ -177,6 +181,9 @@ _FAMILY_RULE_IDS: dict[str, str] = {
     "xss": "RULE-XSS-001",
     "sensitive_files": "RULE-SENSITIVE-FILES-001",
     "directory_listing": "RULE-LISTING-001",
+    "ssti": "RULE-SSTI-001",
+    "cmd-injection": "RULE-CMD-INJECTION-001",
+    "path-traversal": "RULE-PATH-TRAVERSAL-001",
 }
 
 

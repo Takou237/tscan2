@@ -84,6 +84,21 @@ class ReportFinding:
     references: list[str]
     cwe_ids: list[str]
     cwe_links: list[str]
+    rule_id: str | None = None
+    risk_score: float | None = None
+    epss_score: float | None = None
+    epss_percentile: float | None = None
+    epss_date: str | None = None
+    in_kev: bool = False
+    cve_ids: list[str] = field(default_factory=list)
+    corroborated_sources: list[str] = field(default_factory=list)
+    risk_band: str | None = None
+    risk_model_version: str | None = None
+    risk_factors: dict = field(default_factory=dict)
+    sla_status: str | None = None
+    sla_due_at: str | None = None
+    corroboration_status: str | None = None
+    review_priority: str | None = None
 
 
 @dataclass
@@ -107,6 +122,8 @@ class ReportTarget:
     # preuves d'exécution du contrôle négatif (sentinelle anti soft-404) et
     # des verdicts différentiels (P1/P2). Vide si aucun scan actif.
     anti_fp: dict = field(default_factory=dict)
+    # Évolution depuis le scan précédent de la cible (LOT-03), si >= 2 scans.
+    diff_summary: dict | None = None
 
 
 @dataclass
@@ -118,6 +135,8 @@ class Report:
     total_findings: int
     overall_severity_counts: dict[str, int] = field(default_factory=dict)
     overall_status_counts: dict[str, int] = field(default_factory=dict)
+    fp_stats: list[dict] = field(default_factory=list)
+    lang: str = "fr"
 
 
 def _severity_bucket(severity: str) -> str:
@@ -132,8 +151,13 @@ def _counters(findings: list[ReportFinding]) -> tuple[dict[str, int], dict[str, 
     severity_counts: dict[str, int] = {s: 0 for s in SEVERITY_ORDER}
     severity_counts["other"] = 0
     status_counts: dict[str, int] = {s.value: 0 for s in STATUS_ORDER}
+    excluded_from_risk = {
+        FindingStatus.FALSE_POSITIVE,
+        FindingStatus.POTENTIAL_FALSE_POSITIVE,
+    }
     for finding in findings:
-        severity_counts[_severity_bucket(finding.severity)] += 1
+        if finding.status not in excluded_from_risk:
+            severity_counts[_severity_bucket(finding.severity)] += 1
         status_counts[_status_bucket(finding.status)] += 1
     return severity_counts, status_counts
 
@@ -154,6 +178,7 @@ def generate_report(
     session: Session,
     target: str | None = None,
     statuses: set[FindingStatus] | None = None,
+    lang: str | None = None,
 ) -> Report:
     """Construit un `Report` à partir des résultats en base.
 
@@ -197,7 +222,15 @@ def generate_report(
     for target_name in sorted(findings_by_target):
         raw = findings_by_target[target_name]
         raw.sort(key=lambda f: SEVERITY_ORDER.index(_severity_bucket(f.severity)))
-        report_findings = [_to_report_finding(f, rules, cwe_by_category) for f in raw]
+        report_findings = [
+            _to_report_finding(f, rules, cwe_by_category, session=session) for f in raw
+        ]
+        report_findings.sort(
+            key=lambda rf: (
+                SEVERITY_ORDER.index(_severity_bucket(rf.severity)),
+                -(rf.risk_score or 0.0),
+            )
+        )
         severity_counts, status_counts = _counters(report_findings)
         report_targets.append(
             ReportTarget(
@@ -206,11 +239,31 @@ def generate_report(
                 severity_counts=severity_counts,
                 status_counts=status_counts,
                 anti_fp=_last_scan_anti_fp(session, target_name),
+                diff_summary=_last_scan_diff_summary(session, target_name),
             )
         )
 
     all_findings = [rf for rt in report_targets for rf in rt.findings]
     overall_severity, overall_status = _counters(all_findings)
+
+    from tscan_core.history.stats import compute_fp_stats
+
+    stats_res = compute_fp_stats(session, by="rule", include_wilson=True)
+    fp_stats = [
+        {
+            "key": row.key,
+            "reviewed_count": row.reviewed,
+            "confirmed_count": row.confirmed,
+            "false_positive_count": row.false_positive,
+            "potential_fp_count": row.potential_false_positive,
+            "fp_rate": row.fp_rate,
+            "wilson_low": row.wilson_low,
+            "wilson_high": row.wilson_high,
+        }
+        for row in stats_res.rows
+    ]
+
+    from tscan_core.i18n import get_language
 
     return Report(
         generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -218,6 +271,8 @@ def generate_report(
         total_findings=len(all_findings),
         overall_severity_counts=overall_severity,
         overall_status_counts=overall_status,
+        fp_stats=fp_stats,
+        lang=(lang or get_language()).lower(),
     )
 
 
@@ -258,6 +313,22 @@ def _last_scan_anti_fp(session: Session, target: str) -> dict:
     return result
 
 
+def _last_scan_diff_summary(session: Session, target: str) -> dict | None:
+    """Résumé d'évolution entre les deux derniers scans d'une cible (LOT-03)."""
+    from tscan_core.history.diff import compute_target_diff
+
+    try:
+        diff = compute_target_diff(session, target, last=2)
+    except ValueError:
+        return None
+    return {
+        "scan_a_id": diff.scan_a_id,
+        "scan_b_id": diff.scan_b_id,
+        "has_changes": diff.has_changes,
+        "counts": diff.counts,
+    }
+
+
 def _cwe_index() -> dict[str, list[tuple[str, str]]]:
     """Index CWE par catégorie Tscan : `{catégorie: [(CWE-xx, lien MITRE)]}`."""
     cwes = load_cwe_reference()
@@ -268,10 +339,95 @@ def _cwe_index() -> dict[str, list[tuple[str, str]]]:
     return index
 
 
+def _extract_cves_from_finding(finding: Finding) -> list[str]:
+    import re
+
+    pattern = re.compile(r"CVE-\d{4}-\d{4,}", re.IGNORECASE)
+    found: list[str] = []
+    seen: set[str] = set()
+    for text in (finding.external_id, finding.title, finding.description):
+        if not text:
+            continue
+        for match in pattern.findall(text):
+            norm = match.upper()
+            if norm not in seen:
+                seen.add(norm)
+                found.append(norm)
+    return found
+
+
+def _lookup_cached_risk_context(
+    session: Session | None,
+    finding: Finding,
+):
+    """Lit EPSS/KEV/CVSS exclusivement depuis le cache local et calcule le risque v2 (LOT-04/LOT-16)."""
+    from tscan_core.knowledge_base.update_manager import check_kev, get_epss_cached
+    from tscan_core.models import CachedCve, Target
+    from tscan_core.risk import compute_risk_v2
+
+    cve_ids = _extract_cves_from_finding(finding)
+    best_epss: float | None = None
+    best_pct: float | None = None
+    epss_date: str | None = None
+    in_kev = False
+    best_cvss: float | None = None
+
+    if session is not None and cve_ids:
+        for cve in cve_ids:
+            if check_kev(session, cve) is not None:
+                in_kev = True
+            epss_row = get_epss_cached(session, cve)
+            if epss_row is not None and epss_row.epss_score is not None:
+                if best_epss is None or epss_row.epss_score > best_epss:
+                    best_epss = epss_row.epss_score
+                    best_pct = epss_row.percentile
+                    epss_date = epss_row.score_date or (
+                        epss_row.fetched_at.date().isoformat() if epss_row.fetched_at else None
+                    )
+            cve_row = session.query(CachedCve).filter_by(cve_id=cve).first()
+            if cve_row is not None and cve_row.cvss_score is not None:
+                if best_cvss is None or cve_row.cvss_score > best_cvss:
+                    best_cvss = cve_row.cvss_score
+
+    asset_criticality = "medium"
+    if session is not None and finding.scan is not None and getattr(finding.scan, "target_id", None):
+        tgt = session.get(Target, finding.scan.target_id)
+        if tgt is not None:
+            asset_criticality = tgt.criticality
+    auth_required = bool(finding.scan is not None and getattr(finding.scan, "auth_profile_id", None))
+
+    is_closed = finding.status in {
+        FindingStatus.FALSE_POSITIVE,
+        FindingStatus.POTENTIAL_FALSE_POSITIVE,
+    }
+    assessment = compute_risk_v2(
+        severity=finding.severity,
+        cvss_score=best_cvss,
+        epss_score=best_epss,
+        in_kev=in_kev,
+        asset_criticality=asset_criticality,
+        auth_required=auth_required,
+        created_at=finding.created_at,
+        is_closed=is_closed,
+    )
+    if is_closed:
+        from tscan_core.risk.model import RiskAssessment
+
+        assessment = RiskAssessment(
+            risk_score=0.0,
+            risk_band="info",
+            risk_model_version=assessment.risk_model_version,
+            risk_factors=assessment.risk_factors,
+            sla=assessment.sla,
+        )
+    return cve_ids, best_epss, best_pct, epss_date, in_kev, assessment
+
+
 def _to_report_finding(
     finding: Finding,
     rules: dict[str, RuleDefinition],
     cwe_by_category: dict[str, list[tuple[str, str]]],
+    session: Session | None = None,
 ) -> ReportFinding:
     rule = rules.get(finding.rule_id) if finding.rule_id else None
     if rule is None and finding.category:
@@ -304,6 +460,18 @@ def _to_report_finding(
         for entry in finding.status_history
     ]
 
+    cve_ids, best_epss, best_pct, epss_date, in_kev, assessment = _lookup_cached_risk_context(
+        session, finding
+    )
+    corroborated_sources: list[str] = []
+    if getattr(finding, "corroborated_sources_json", None):
+        try:
+            parsed_sources = json.loads(finding.corroborated_sources_json)
+            if isinstance(parsed_sources, list):
+                corroborated_sources = [str(s) for s in parsed_sources]
+        except json.JSONDecodeError:
+            corroborated_sources = []
+
     return ReportFinding(
         id=finding.id,
         title=finding.title,
@@ -323,4 +491,46 @@ def _to_report_finding(
         references=references,
         cwe_ids=cwe_ids,
         cwe_links=cwe_links,
+        rule_id=finding.rule_id or (rule.id if rule else None),
+        risk_score=assessment.risk_score,
+        epss_score=best_epss,
+        epss_percentile=best_pct,
+        epss_date=epss_date,
+        in_kev=in_kev,
+        cve_ids=cve_ids,
+        corroborated_sources=corroborated_sources,
+        risk_band=assessment.risk_band,
+        risk_model_version=assessment.risk_model_version,
+        risk_factors=assessment.risk_factors,
+        sla_status=assessment.sla.status if assessment.sla else None,
+        sla_due_at=assessment.sla.due_at.date().isoformat() if assessment.sla else None,
+        corroboration_status=finding.corroboration_status,
+        review_priority=finding.review_priority,
+    )
+
+
+SUPPORTED_REPORT_FORMATS = ("html", "markdown", "pdf", "sarif")
+
+
+def render_report(report: Report, fmt: str) -> str | bytes:
+    """Sélecteur unique de rendu de rapport selon le format demandé."""
+    normalized = (fmt or "html").strip().lower()
+    if normalized == "html":
+        from tscan_core.reporting.render_html import render_html
+
+        return render_html(report)
+    if normalized == "markdown":
+        from tscan_core.reporting.render_markdown import render_markdown
+
+        return render_markdown(report)
+    if normalized == "pdf":
+        from tscan_core.reporting.render_pdf import render_pdf
+
+        return render_pdf(report)
+    if normalized == "sarif":
+        from tscan_core.reporting.sarif import render_sarif
+
+        return render_sarif(report)
+    raise ValueError(
+        f"Format de rapport inconnu : {fmt!r} (attendu : {', '.join(SUPPORTED_REPORT_FORMATS)})."
     )

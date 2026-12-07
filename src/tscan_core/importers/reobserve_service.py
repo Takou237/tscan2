@@ -35,12 +35,14 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from urllib.parse import urlparse, urlsplit
 
 from sqlalchemy.orm import Session
 
 from tscan_core.correlation.matcher import correlate, normalize_location
 from tscan_core.models import (
+    CorroborationStatus,
     Evidence,
     EvidenceType,
     Finding,
@@ -102,6 +104,23 @@ class ReobserveOutcome:
     # ré-observation (remontés aux interfaces pour le diagnostic).
     root_status_code: int | None = None
     pages_crawled: int | None = None
+    errors: int = 0
+    skipped: int = 0
+
+
+@dataclass(frozen=True)
+class TargetedReobserveResult:
+    """Résultat détaillé d'une ré-observation ciblée (LOT-14)."""
+
+    status: CorroborationStatus
+    review_priority: str
+    reason: str
+    request_url: str | None = None
+    status_code: int | None = None
+
+    @property
+    def contradicted(self) -> bool:
+        return self.status == CorroborationStatus.CONTRADICTED
 
 
 def reobserve_imported_scan(
@@ -227,18 +246,29 @@ def reobserve_imported_scan(
             )
         if finding.id in corroborated_ids:
             _reward_reproduced(session, finding)
+            _record_corroboration(
+                finding,
+                CorroborationStatus.REPRODUCED,
+                review_priority="normal",
+                reason="Constat corroboré par le scan actif Tscan.",
+                request_url=finding.matched_at,
+            )
             result.reproduced += 1
             continue
 
-        # Non corroboré : ré-observation ciblée par URL si possible.
-        contradicted = targeted_reobserve(session, finding, client)
-        if contradicted:
+        # Non corroboré : ré-observation ciblée par URL si possible (LOT-14).
+        detail = targeted_reobserve_detail(session, finding, client)
+        if detail.contradicted:
             flag_potential_false_positive(session, finding)
             result.flagged.append(
                 {"id": finding.id, "title": finding.title, "url": finding.matched_at}
             )
             result.potential_false_positives += 1
         else:
+            if detail.status == CorroborationStatus.ERROR:
+                result.errors += 1
+            elif detail.status == CorroborationStatus.SKIPPED:
+                result.skipped += 1
             result.not_reproducible += 1
 
     session.commit()
@@ -441,74 +471,130 @@ def _corroborated_import_ids(
     return corroborated
 
 
-def targeted_reobserve(session: Session, finding: Finding, client) -> bool:
-    """Ré-observed par URL un constat importé non corroboré.
+def targeted_reobserve_detail(
+    session: Session, finding: Finding, client
+) -> TargetedReobserveResult:
+    """Ré-observe par URL un constat importé non corroboré (LOT-14).
 
-    Utilisé par la ré-observation d'import (`reobserve_imported_scan`) et par
-    la corrélation en mode `reobserve=True` (`correlation.service`).
-
-    Retourne `True` si le fait décisif est CONTREDIT (faux positif probable) :
-    la ressource n'est plus joignable ou a disparu (statut 404/410), ce qui
-    invalide un constat qui supposait sa présence ou sa vulnérabilité.
-
-    Retourne `False` si le constat ne peut pas être contredit de façon décisive
-    par la liveness (il n'est donc pas marqué faux positif, on laisse l'analyste
-    trancher).
+    Distingue explicitement :
+    - ``CONTRADICTED`` (404/410) : seule cause de passage automatique en
+      ``potential_false_positive`` ;
+    - ``NOT_REPRODUCED`` (200/401/403/429…) : statut inchangé, priorité de revue
+      élevée (``review_priority='high'``) ;
+    - ``ERROR`` : sonde en échec réseau, statut inchangé, priorité ``high`` ;
+    - ``SKIPPED`` : URL ou catégorie non ré-observable.
     """
     url = finding.matched_at
     category = finding.category
     if not _is_reobservable_url(url) or category not in _URL_REOBSERVABLE_CATEGORIES:
-        return False
+        reason = "URL ou catégorie non ré-observable par sonde HTTP ciblée."
+        _record_corroboration(
+            finding,
+            CorroborationStatus.SKIPPED,
+            review_priority="normal",
+            reason=reason,
+            request_url=url,
+        )
+        return TargetedReobserveResult(
+            status=CorroborationStatus.SKIPPED,
+            review_priority="normal",
+            reason=reason,
+            request_url=url,
+        )
 
     try:
         page = fetch_url(client, url)
     except Exception as exc:  # noqa: BLE001 - sonde réseau : on ne conclut pas au FP
-        _add_note(
-            session,
-            finding,
-            (
-                "Ré-observation ciblée échouée (réseau) : le constat n'a pas pu être "
-                f"repris sur {url} ({type(exc).__name__}). Constat laissé tel quel."
-            ),
+        reason = (
+            "Ré-observation ciblée échouée (réseau) : le constat n'a pas pu être "
+            f"repris sur {url} ({type(exc).__name__}). Constat laissé tel quel."
         )
-        return False
+        _add_note(session, finding, reason)
+        _record_corroboration(
+            finding,
+            CorroborationStatus.ERROR,
+            review_priority="high",
+            reason=reason,
+            request_url=url,
+        )
+        return TargetedReobserveResult(
+            status=CorroborationStatus.ERROR,
+            review_priority="high",
+            reason=reason,
+            request_url=url,
+        )
 
     # Statuts d'inaccessibilité de la ressource : le fait décisif supposé ne
     # peut plus être observé → contradiction (faux positif probable).
     if page.status_code in (404, 410):
-        return True
-
-    # Statut 401/403/429 : la ressource a répondu, mais le serveur refuse la
-    # requête (contrôle d'accès, filtrage anti-bot/WAF, rate limiting). Ce
-    # n'est ni une preuve d'accessibilité, ni une preuve de disparition : la
-    # sonde ne peut ni corroborer ni contredire le constat (le fait décisif
-    # reste inobservable depuis cette adresse IP). Constat laissé tel quel,
-    # avec une note explicite pour que l'analyste sache que la cible bloque
-    # la sonde — le « -> 403 » ne doit pas être lu comme « accessible ».
-    if page.status_code in (401, 403, 429):
-        _add_note(
-            session,
+        reason = f"Ressource introuvable ou supprimée ({url} -> {page.status_code}) : constat contredit."
+        _record_corroboration(
             finding,
-            (
-                "Ré-observation ciblée bloquée : la ressource a répondu "
-                f"{page.status_code} (refus : contrôle d'accès, filtrage "
-                "anti-bot/WAF ou rate limiting) sur "
-                f"{url}. Le fait décisif n'est pas observable : le constat "
-                "n'est ni corroboré ni contredit — revue analytique requise."
-            ),
+            CorroborationStatus.CONTRADICTED,
+            review_priority="high",
+            reason=reason,
+            request_url=url,
+            status_code=page.status_code,
         )
-        return False
+        return TargetedReobserveResult(
+            status=CorroborationStatus.CONTRADICTED,
+            review_priority="high",
+            reason=reason,
+            request_url=url,
+            status_code=page.status_code,
+        )
 
-    _add_note(
-        session,
-        finding,
-        (
-            "Ré-observation ciblée : la ressource est toujours accessible "
-            f"({url} -> {page.status_code}). Le constat importé n'est pas contredit "
-            "par la disponibilité."
-        ),
+    if page.status_code in (401, 403, 429):
+        reason = (
+            "Ré-observation ciblée bloquée : la ressource a répondu "
+            f"{page.status_code} (refus : contrôle d'accès, filtrage "
+            "anti-bot/WAF ou rate limiting) sur "
+            f"{url}. Le fait décisif n'est pas observable : le constat "
+            "n'est ni corroboré ni contredit — revue analytique requise."
+        )
+        _add_note(session, finding, reason)
+        _record_corroboration(
+            finding,
+            CorroborationStatus.NOT_REPRODUCED,
+            review_priority="high",
+            reason=reason,
+            request_url=url,
+            status_code=page.status_code,
+        )
+        return TargetedReobserveResult(
+            status=CorroborationStatus.NOT_REPRODUCED,
+            review_priority="high",
+            reason=reason,
+            request_url=url,
+            status_code=page.status_code,
+        )
+
+    reason = (
+        "Ré-observation ciblée : la ressource est toujours accessible "
+        f"({url} -> {page.status_code}). Le constat importé n'est pas contredit "
+        "par la disponibilité — à revoir en priorité."
     )
-    return False
+    _add_note(session, finding, reason)
+    _record_corroboration(
+        finding,
+        CorroborationStatus.NOT_REPRODUCED,
+        review_priority="high",
+        reason=reason,
+        request_url=url,
+        status_code=page.status_code,
+    )
+    return TargetedReobserveResult(
+        status=CorroborationStatus.NOT_REPRODUCED,
+        review_priority="high",
+        reason=reason,
+        request_url=url,
+        status_code=page.status_code,
+    )
+
+
+def targeted_reobserve(session: Session, finding: Finding, client) -> bool:
+    """Ré-observe par URL un constat importé non corroboré (enveloppe booléenne)."""
+    return targeted_reobserve_detail(session, finding, client).contradicted
 
 
 def _is_reobservable_url(url: str | None) -> bool:
@@ -563,6 +649,40 @@ def flag_potential_false_positive(session: Session, finding: Finding) -> None:
         changed_by=AUTOMATIC_ACTOR,
         reason=_NOT_REPRODUCED_REASON,
     )
+
+
+def _record_corroboration(
+    finding: Finding,
+    status: CorroborationStatus,
+    *,
+    review_priority: str,
+    reason: str,
+    request_url: str | None = None,
+    status_code: int | None = None,
+) -> None:
+    """Enregistre le statut de corroboration, la priorité et la trace JSON (LOT-14)."""
+    finding.corroboration_status = status.value
+    finding.review_priority = review_priority
+    history: list[dict] = []
+    if finding.corroboration_history_json:
+        try:
+            loaded = json.loads(finding.corroboration_history_json)
+            if isinstance(loaded, list):
+                history = loaded
+        except json.JSONDecodeError:
+            history = []
+    history.append(
+        {
+            "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
+            "status": status.value,
+            "review_priority": review_priority,
+            "reason": reason,
+            "request_url": request_url,
+            "status_code": status_code,
+            "actor": AUTOMATIC_ACTOR,
+        }
+    )
+    finding.corroboration_history_json = json.dumps(history, ensure_ascii=False)
 
 
 def _add_note(session: Session, finding: Finding, text: str) -> None:

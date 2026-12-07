@@ -18,6 +18,7 @@ from tscan_core.scan.detections.probe import (
     select_probe_urls,
     skip_blocked_url,
 )
+from tscan_core.scan.detections.sentinel import count_abstained, get_calibration, is_noise
 from tscan_core.scan.detections.xss import _with_query
 
 # Charges de test et leurs résultats attendus.
@@ -54,6 +55,7 @@ def run(
 
     # Échantillon BORNÉ de pages à sonder (ES-02) : pas la totalité du crawl.
     probe_urls = select_probe_urls(base, pages, PROBE_PATHS)
+    calibration, calib_token = get_calibration(config, client, observations, on_event=on_event)
 
     blocked_urls: set[str] = set()
     for url in probe_urls:
@@ -75,6 +77,14 @@ def run(
                     break
 
                 if _body_contains_marker(page.body, expected):
+                    if is_noise(page, calibration, calib_token):
+                        count_abstained(
+                            observations,
+                            CATEGORY,
+                            probe_url,
+                            "marqueur présent mais réponse indiscernable de la sentinelle anti soft-404 (page générique 200)",
+                        )
+                        continue
                     results.append(
                         DetectionResult(
                             rule_id=RULE_ID,

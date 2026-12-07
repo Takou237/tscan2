@@ -26,12 +26,13 @@ EXPECTED_CATEGORIES = {
     "ssti",
     "ssrf",
     "header-injection",
+    "other",
 }
 
 
 def test_load_rules_finds_all_mvp_rules() -> None:
     rules = load_rules(REPO_RULES_DIR)
-    assert len(rules) == 54  # 6 règles 7b + détections S8 + WAF/cookies/CSP/SRI/xdomain/timestamp + security-headers/big-redirect + zap-passives (20) + xss-attribut + auth/session/sensitive-url/cross-domain/charset
+    assert len(rules) == 55  # 6 règles 7b + détections S8 + WAF/cookies/CSP/SRI/xdomain/timestamp + security-headers/big-redirect + zap-passives (20) + xss-attribut + auth/session/sensitive-url/cross-domain/charset + info-alerts (other)
     categories = {r.category for r in rules}
     assert categories == EXPECTED_CATEGORIES
 
@@ -81,7 +82,7 @@ def test_sync_rules_to_db_creates_metadata_rows() -> None:
     with get_session(engine) as session:
         sync_rules_to_db(session, rules)
         db_rules = session.query(Rule).all()
-        assert len(db_rules) == 54  # 6 règles 7b + détections S8 + WAF/cookies/CSP/SRI/xdomain/timestamp + security-headers/big-redirect + zap-passives (20) + xss-attribut + auth/session/sensitive-url/cross-domain/charset
+        assert len(db_rules) == 55  # 6 règles 7b + détections S8 + WAF/cookies/CSP/SRI/xdomain/timestamp + security-headers/big-redirect + zap-passives (20) + xss-attribut + auth/session/sensitive-url/cross-domain/charset + info-alerts (other)
         # La table ne stocke que des métadonnées, pas le contenu complet.
         sample = session.get(Rule, "RULE-XSS-001")
         assert sample is not None
@@ -98,4 +99,4 @@ def test_sync_rules_to_db_is_idempotent() -> None:
     with get_session(engine) as session:
         sync_rules_to_db(session, rules)
         sync_rules_to_db(session, rules)
-        assert session.query(Rule).count() == 54
+        assert session.query(Rule).count() == 55

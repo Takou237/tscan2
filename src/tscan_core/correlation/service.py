@@ -48,6 +48,20 @@ from tscan_core.status import AUTOMATIC_ACTOR, change_status
 # lui-même. La corrélation ne s'applique qu'aux résultats importés de scanners
 # externes (Nuclei, ZAP, Nessus/OpenVAS), qui n'ont aucune validation active.
 ENGINE_SCAN_SOURCE = "tscan_engine"
+MAX_AUTOMATIC_SCORE = 0.85
+ENGINE_MULTI_SOURCE_BONUS = 0.10
+SOURCE_PRIORITY: dict[str, int] = {
+    "tscan_engine": 0,
+    "zap": 1,
+    "nuclei": 2,
+    "nessus": 3,
+    "openvas": 3,
+}
+
+
+def _ordered_sources(sources: set[str]) -> list[str]:
+    """Trie les sources selon la priorité explicite `SOURCE_PRIORITY`."""
+    return sorted(sources, key=lambda s: (SOURCE_PRIORITY.get(s, 99), s))
 
 
 def run_correlation(
@@ -182,6 +196,8 @@ def run_correlation(
 
         finding.confidence_score = result.score
         finding.score_explanation = json.dumps(result.explanation, ensure_ascii=False)
+        if group is not None and group.sources:
+            finding.corroborated_sources_json = json.dumps(_ordered_sources(group.sources))
         if result.matched_rule_id is not None:
             finding.rule_id = result.matched_rule_id
         session.add(finding)
@@ -202,8 +218,45 @@ def run_correlation(
             )
         updated.append(finding)
 
+    # LOT-13 : inclure les constats du scan actif éligibles dans la traçabilité
+    # multi-sources (bonus plafonné à 0.85, idempotent, sans jamais confirmer).
+    for finding in engine:
+        group = group_by_finding_id.get(finding.id)
+        if group is None or not group.sources:
+            continue
+        ordered_sources = _ordered_sources(group.sources)
+        finding.corroborated_sources_json = json.dumps(ordered_sources)
+        if group.is_multi_source:
+            _apply_engine_multi_source_bonus(finding, ordered_sources)
+        session.add(finding)
+        updated.append(finding)
+
     session.commit()
     return updated
+
+
+def _apply_engine_multi_source_bonus(finding: Finding, ordered_sources: list[str]) -> None:
+    """Applique de façon idempotente le bonus multi-source plafonné à 0.85 (I4)."""
+    try:
+        lines = json.loads(finding.score_explanation) if finding.score_explanation else []
+        if not isinstance(lines, list):
+            lines = []
+    except json.JSONDecodeError:
+        lines = []
+
+    prefix = "Corroboration multi-source (LOT-13)"
+    already_applied = any(isinstance(line, str) and line.startswith(prefix) for line in lines)
+    lines = [line for line in lines if not (isinstance(line, str) and line.startswith(prefix))]
+
+    if not already_applied:
+        current = finding.confidence_score if finding.confidence_score is not None else 0.70
+        finding.confidence_score = round(min(MAX_AUTOMATIC_SCORE, current + ENGINE_MULTI_SOURCE_BONUS), 4)
+
+    lines.append(
+        f"{prefix} : corroboré par {', '.join(ordered_sources)} "
+        f"(score plafonné à {MAX_AUTOMATIC_SCORE:.2f}, jamais confirmé automatiquement)."
+    )
+    finding.score_explanation = json.dumps(lines, ensure_ascii=False)
 
 
 def _index_groups_by_finding(groups: list[CorrelationGroup]) -> dict[int, CorrelationGroup]:

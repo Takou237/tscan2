@@ -65,8 +65,22 @@ def init_db(engine: Engine) -> None:
     _ensure_column(engine, "scans", "safe_mode", "BOOLEAN NOT NULL DEFAULT 1")
     _ensure_column(engine, "scans", "config_json", "TEXT")
     _ensure_column(engine, "scans", "recon_json", "TEXT")
+    _ensure_column(engine, "scans", "target_id", "INTEGER")
+    _ensure_column(engine, "scans", "engagement_id", "INTEGER")
+    _ensure_column(engine, "scans", "auth_profile_id", "INTEGER")
     _ensure_column(engine, "findings", "check_id", "VARCHAR(128)")
     _ensure_column(engine, "findings", "probe_json", "TEXT")
+    _ensure_column(engine, "findings", "fingerprint", "VARCHAR(64)")
+    _ensure_column(engine, "findings", "fingerprint_version", "INTEGER")
+    _ensure_column(engine, "findings", "corroborated_sources_json", "TEXT")
+    _ensure_column(engine, "findings", "corroboration_status", "VARCHAR(32)")
+    _ensure_column(engine, "findings", "review_priority", "VARCHAR(16)")
+    _ensure_column(engine, "findings", "corroboration_history_json", "TEXT")
+    with engine.connect() as connection:
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_findings_fingerprint ON findings (fingerprint)"
+        )
+        connection.commit()
     _migrate_legacy_engine_confirmations(engine)
 
 

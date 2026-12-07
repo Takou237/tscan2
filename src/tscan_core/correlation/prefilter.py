@@ -30,6 +30,13 @@ _VALID_CATEGORIES = {
     "broken_access_control",
     "csrf",
     "sqli",
+    # Divulgation d'information : catégorie produite par les parseurs
+    # d'import (`importers/common.py`) et portée par les 17 règles de parité
+    # ZAP (`rules/`, ex. timestamp, X-Powered-By, Modern Web Application).
+    # L'absence de cette catégorie ici pénalisait (−0,10) des constats
+    # pourtant dotés d'une règle dédiée : c'était un oubli de mise à jour du
+    # pré-filtrage quand les familles complémentaires ont été ajoutées.
+    "information_disclosure",
     "other",
 }
 

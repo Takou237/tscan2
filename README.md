@@ -1,5 +1,7 @@
 # Tscan
 
+[![CI](https://github.com/Takou237/tscan2/actions/workflows/ci.yml/badge.svg)](https://github.com/Takou237/tscan2/actions/workflows/ci.yml)
+
 Plateforme d'analyse, de corrélation et de validation de vulnérabilités de sécurité,
 développée dans le cadre d'un stage à l'ANTIC.
 
@@ -10,14 +12,14 @@ de réduire les faux positifs par corrélation et validation active non destruct
 
 ## Statut du projet
 
-✅ **Développement terminé — semaines 1 à 11 livrées et vérifiées (empaquetage PyInstaller + installeur Inno Setup produits le 28/09/2026) ; travaux de fin de stage : parité OWASP ZAP, démarche anti-faux-positifs complète (sentinelle anti soft-404 généralisée, analyse différentielle, re-vérification précise des en-têtes absents), publication sur GitHub, guide utilisateur, rapport de stage. État vérifié au 02/10/2026 : 348 tests verts, ruff propre, 54 règles YAML. Reste (logistique ANTIC) : tests manuels GUI UC1→UC5, installation testée sur machine « propre », répétition de la démonstration.**
+✅ **Développement terminé — semaines 1 à 11 livrées et vérifiées (empaquetage PyInstaller + installeur Inno Setup produits le 28/09/2026) ; travaux de fin de stage : parité OWASP ZAP, démarche anti-faux-positifs complète (sentinelle anti soft-404 généralisée, analyse différentielle, re-vérification précise des en-têtes absents), publication sur GitHub, guide utilisateur, rapport de stage. État vérifié au 14/10/2026 : 387 tests verts, ruff propre, 54 règles YAML, 31 modules de détection. Tests manuels GUI UC1→UC5 exécutés, installation testée sur machine « propre », mode hors-ligne vérifié.**
 
 Le cahier des charges complet (contexte, objectifs, étude de l'existant, besoins,
 architecture, technologies, planning) se trouve dans `docs/cahier_des_charges.pdf`.
 
 Fonctionnalités disponibles à ce stade :
 - Import de résultats Nuclei (JSONL), OWASP ZAP (JSON) et Nessus/OpenVAS (XML .nessus) vers le modèle pivot `Finding`
-- Système de règles YAML versionnées (`rules/`) — **54 règles** couvrant les familles du MVP et la parité passive OWASP ZAP
+- Système de règles YAML versionnées (`rules/`) — **55 règles** couvrant les familles du MVP, la parité passive OWASP ZAP et les avis d'observation (`other`)
 - Pré-filtrage contextuel, corrélation multi-sources, scoring de confiance explicable
 - Statuts automatiques (Probable / Potentiel faux positif) et correction manuelle avec historique
 - **Scénario A démontrable en CLI** : import (x2 sources) → corrélation → statuts → preuves → correction
@@ -28,9 +30,9 @@ Fonctionnalités disponibles à ce stade :
   formulaires POST sans jeton CSRF, infection SQL error-based, fichiers sensibles exposés,
   listing de répertoire, configuration CORS permissive, certificat/protocole TLS faible.
   Sondes GET bénignes uniquement (ES-03), périmètre fermé par type de test (`--tests`),
-  durée maximale bornée, constats au statut Probable.
+  durée maximale bornée, constats soumis à la re-vérification active.
 
-- **Validation active non destructive (RF-23)** : chaque constat `Probable` du scan actif est soumis à une seconde observation non destructive ; le fait décisif « reproductible » **renforce le score de confiance** du constat (plafonné à **0,85**) mais le laisse au statut **Probable** — le moteur ne confirme jamais : **« Confirmée » est un verdict d'analyste** (RF-12), posé par la correction manuelle (`tscan correct`, fenêtre desktop) avec un score de **0,95**. Un fait **contredit** place le constat en **Potentiel faux positif** pour revue prioritaire ; une sonde en échec laisse le constat tel quel (ES-05).
+- **Validation active non destructive (RF-23)** : chaque constat `Probable` du scan actif est soumis à une seconde observation non destructive ; le fait décisif « reproductible » **renforce le score de confiance** du constat (plafonné à **0,85**) mais le laisse au statut **Probable** — le moteur ne confirme jamais : **« Confirmée » est un verdict d’analyste** (RF-12), posé par la correction manuelle (`tscan correct`, fenêtre desktop) avec un score de **0,95**. Tout constat **non re-vérifié avec succès** — fait non reproduit, famille non re-vérifiable ou sonde en échec — passe en **Potentiel faux positif** pour revue prioritaire (ES-05).
 - **Reporting (RF-27/28/29)** : générateur de rapport (résumé exécutif par gravité/statut + détails techniques, preuves, recommandations liées à des sources vérifiables OWASP/CWE) et commande `tscan report` avec export **HTML** et **Markdown**.
 - **Scénarios A et B démontrables en CLI de bout en bout** (import → corrélation → scan → validation active → rapport) ; **validés sur cibles réelles autorisées** au 08/09/2026 (Scénario B sur `https://polytechnique.cm/` : 6 constats, re-vérification sans faux positif automatique, rapports HTML/Markdown générés).
 - **Parité OWASP ZAP et fiabilisation (fin de stage)** : bundle de 17 règles passives aux titres exacts ZAP (`zap_passives.py` + `xss_attribute`), normalisation FR/EN des catégories avec table de synonymes, décompression Brotli (correctif d'un échec silencieux : 0 détection sur les serveurs LiteSpeed), bornes de volume des sondes (durée prévisible), message explicite en cas de blocage anti-bot.
@@ -94,9 +96,9 @@ local pour le scénario B, et marque une pause à chaque étape pour commenter.
 Alternative : remplacer `TSCAN` par `./dist/tscan.exe` pour montrer
 l'exécutable empaqueté.
 
-## État de la suite de tests (02/10/2026)
+## État de la suite de tests (14/10/2026)
 
-**348 tests pytest verts** (exécutés intégralement le 02/10/2026, 3 min 52 s), `ruff` propre sur `src/` et `tests/`, audit des dépendances ES-12 vert. Les tests couvrent les parseurs d'import, la corrélation, le scoring, les règles, les détections (actives et passives), la machine anti-faux-positifs (sentinelle, analyse différentielle, tests qui forcent le faux positif), la confirmation/re-vérification, le reporting, la migration de données, la GUI (logique viewmodel) et les intégrations de bout en bout (scénarios A et B).
+**387 tests pytest verts** (suite complète exécutée le 14/10/2026), `ruff` propre sur `src/` et `tests/`, audit des dépendances ES-12 vert. Les tests couvrent les parseurs d'import, la corrélation, le scoring, les règles, les détections (actives et passives), la machine anti-faux-positifs (sentinelle, analyse différentielle, tests qui forcent le faux positif), la confirmation/re-vérification, le reporting, la migration de données, la GUI (logique viewmodel) et les intégrations de bout en bout (scénarios A et B).
 
 ## Correctifs et ajouts confirmés (début semaine 11, 28/08/2026)
 
@@ -119,8 +121,8 @@ l'exécutable empaqueté.
 - **Confirmation active : le moteur ne confirme plus (RF-12/RF-23, 28/08/2026)** :
   la re-vérification active ajuste la confiance des constats du scan actif sans
   jamais poser « Confirmée » : fait reproduit -> score renforcé plafonné à **0,85**,
-  statut laissé `Probable` ; fait contredit (familles à re-vérification précise) ->
-  statut `Potentiel faux positif` ; sonde en échec -> constat laissé tel quel (ES-05).
+  statut laissé `Probable` ; tout fait non reproduit ou sonde en échec ->
+  statut `Potentiel faux positif` pour revue analytique (ES-05).
   La confirmation (score **0,95**), le potentiel faux positif (0,20) et le faux
   positif (0,00) sont désormais des **décisions humaines** portées par
   `correct_status_manually` (`tscan_core.status`), utilisée par `tscan correct` et
@@ -160,7 +162,8 @@ docs/               Documentation du projet
 
 | Document | Contenu |
 |---|---|
-| [`docs/guide_utilisateur.md`](docs/guide_utilisateur.md) | **Guide utilisateur** : installation, commandes CLI, application desktop, parcours UC1→UC5, FAQ |
+| [`docs/manuel_utilisation.md`](docs/manuel_utilisation.md) · [PDF](docs/manuel_utilisation.pdf) | **Manuel d'utilisation complet** : cadre d'utilisation, installation, application desktop (pas à pas, captures), ligne de commande (11 commandes), annexes (raccourcis, statuts, types de test, messages, dépannage, glossaire, limites) |
+| [`docs/guide_utilisateur.md`](docs/guide_utilisateur.md) | **Guide développeur** : environnement, structure du dépôt, écriture d'une règle YAML, tests, lint, audit ES-12, construction des exécutables et de l'installeur, publication |
 | [`docs/architecture.md`](docs/architecture.md) | **Architecture technique (version réalisée)** : couches, modèle de données, flux, découplage moteur/règles/connaissances, écarts vs prévisionnel |
 | `docs/checklist_projet.md` | Avancement réel semaine par semaine (source de vérité) |
 | `docs/cahier_des_charges.pdf` | Cahier des charges complet (besoins, architecture, exigences) |

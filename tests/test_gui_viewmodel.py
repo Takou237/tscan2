@@ -144,6 +144,40 @@ def test_list_findings_filter_text(session: Session) -> None:
     assert rows[0].category == "clickjacking"
 
 
+def test_list_findings_uses_report_whitelist() -> None:
+    """La GUI et le rapport masquent le même bruit informatif, sans supprimer
+    les constats filtrés de la base."""
+    engine = get_engine(":memory:")
+    init_db(engine)
+    with get_session(engine) as session:
+        scan = Scan(scan_type=ScanType.IMPORT, source="zap", target="https://a.test")
+        session.add(scan)
+        session.flush()
+        noisy = Finding(
+            scan_id=scan.id,
+            title="Information Disclosure - Suspicious Comments",
+            category="information_disclosure",
+            severity="info",
+            status=FindingStatus.UNVALIDATED,
+            confidence_score=0.50,
+        )
+        kept = Finding(
+            scan_id=scan.id,
+            title="Information Disclosure - Sensitive Information in URL",
+            category="information_disclosure",
+            severity="info",
+            status=FindingStatus.PROBABLE,
+            confidence_score=0.80,
+        )
+        session.add_all([noisy, kept])
+        session.commit()
+
+        rows = list_findings(session, severity="info")
+
+        assert [row.title for row in rows] == [kept.title]
+        assert session.query(Finding).count() == 2
+
+
 def test_list_findings_groups_instances_by_vulnerability() -> None:
     """Une seule ligne par vulnérabilité (même cible + titre + catégorie) :
     les instances sont regroupées et comptées, `matched_at` porte la première
@@ -260,6 +294,22 @@ def test_summarize_scan_reports_finding_count() -> None:
     summary = _summarize_task({"findings": 46, "target": "http://127.0.0.1:8080/"})
     assert "46 constat(s)" in summary
     assert "http://127.0.0.1:8080/" in summary
+
+
+def test_summarize_scan_reports_visible_and_filtered_pfp_counts() -> None:
+    from tscan_gui.main import _summarize_task
+
+    summary = _summarize_task(
+        {
+            "findings": 41,
+            "target": "http://127.0.0.1:8080/",
+            "potential_false_positives": 41,
+            "visible_potential_false_positives": 38,
+            "filtered_potential_false_positives": 3,
+        }
+    )
+    assert "41 potentiel(s) faux positif(s) détecté(s)" in summary
+    assert "38 affiché(s), 3 masqué(s) par la whitelist" in summary
 
 
 def test_summarize_scan_mentions_manual_interrupt() -> None:

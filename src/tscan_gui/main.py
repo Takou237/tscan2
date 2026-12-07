@@ -31,7 +31,14 @@ from PySide6.QtWidgets import (
 
 from tscan_core.models import Finding, FindingStatus
 from tscan_core.status import correct_status_manually
-from tscan_gui.dialogs import CorrelateDialog, ImportDialog, ReportDialog, ScanDialog
+from tscan_gui.dialogs import (
+    CorrelateDialog,
+    DiffDialog,
+    ImportDialog,
+    ReportDialog,
+    ScanDialog,
+    StatsDialog,
+)
 from tscan_gui.theme import (
     apply_theme,
     load_window_setting,
@@ -78,6 +85,15 @@ def _summarize_task(detail: object) -> str:
             f"{detail['findings']} constat(s) relevé(s) sur "
             f"{detail.get('target', 'la cible')}."
         )
+        if "potential_false_positives" in detail:
+            pfp = detail["potential_false_positives"]
+            visible = detail.get("visible_potential_false_positives", pfp)
+            filtered = detail.get("filtered_potential_false_positives", 0)
+            text += f"\n{pfp} potentiel(s) faux positif(s) détecté(s)"
+            if filtered:
+                text += f" ; {visible} affiché(s), {filtered} masqué(s) par la whitelist"
+            else:
+                text += "."
         if detail.get("interrupted"):
             text += "\nArrêt manuel : les constats déjà trouvés sont conservés."
         return text
@@ -186,6 +202,14 @@ class MainWindow(QMainWindow):
             icons(QStyle.StandardPixmap.SP_DialogSaveButton), "Rapport…", self._on_report
         )
         rapport.setShortcut("Ctrl+R")
+        comparer = toolbar.addAction(
+            icons(QStyle.StandardPixmap.SP_FileDialogListView), "Comparer…", self._on_diff
+        )
+        comparer.setToolTip("Comparer deux scans (LOT-03)")
+        stats_act = toolbar.addAction(
+            icons(QStyle.StandardPixmap.SP_FileDialogInfoView), "Statistiques", self._on_stats
+        )
+        stats_act.setToolTip("Statistiques de faux positifs par règle (LOT-05)")
 
         toolbar.addSeparator()
         self.stop_action = toolbar.addAction(
@@ -442,7 +466,12 @@ class MainWindow(QMainWindow):
         worker.start()
 
     def _on_scan(self) -> None:
-        dialog = ScanDialog(self)
+        from tscan_core.models import AuthProfile
+
+        auth_names = [
+            name for (name,) in self._session.query(AuthProfile.name).order_by(AuthProfile.name).all()
+        ]
+        dialog = ScanDialog(self, auth_profiles=auth_names)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self.progress_panel.reset()
@@ -487,6 +516,12 @@ class MainWindow(QMainWindow):
             ),
             "Rapport généré.",
         )
+
+    def _on_diff(self) -> None:
+        DiffDialog(self._session, self).exec()
+
+    def _on_stats(self) -> None:
+        StatsDialog(self._session, self).exec()
 
 
 def main() -> None:

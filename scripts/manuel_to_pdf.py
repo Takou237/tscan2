@@ -46,11 +46,16 @@ blockquote { color: #444; background-color: #fbf6e6; border-left: 4px solid #e0b
              padding-left: 10px; margin-left: 0px; }
 hr { border: none; border-top: 1px solid #cccccc; }
 a { color: #17527a; }
+div.encadre { color: #333333; background-color: #fbf6e6; border-left: 4px solid #e0b84c;
+              padding: 6px 10px; margin-top: 6px; margin-bottom: 10px; }
+div.encadre p { margin-top: 2px; margin-bottom: 4px; }
+div.capture { color: #17527a; background-color: #eef4f9; border-left: 4px solid #4d8cb5;
+              padding: 6px 10px; margin-top: 6px; margin-bottom: 10px; }
 """
 
 
-def _markdown_to_body(markdown_text: str) -> str:
-    """Convertit du Markdown en HTML (corps interne) via QTextDocument."""
+def _markdown_fragment_to_html(markdown_text: str) -> str:
+    """Convertit un fragment Markdown en HTML (corps interne) via QTextDocument."""
     tmp = QTextDocument()
     tmp.setMarkdown(markdown_text)
     html = tmp.toHtml()
@@ -58,9 +63,62 @@ def _markdown_to_body(markdown_text: str) -> str:
     return match.group(1) if match else html
 
 
+def _split_blocks(markdown_text: str) -> list[tuple[str, str]]:
+    """Découpe le Markdown en segments ('markdown', texte) et ('quote', texte).
+
+    Qt n'interprète pas les citations Markdown (`> ...`) : sans ce découpage
+    préalable, les encadrés du manuel (avertissements, règles d'or, emplacements
+    de captures) seraient rendus comme du texte ordinaire, sans la mise en
+    valeur visuelle attendue.
+    """
+    blocks: list[tuple[str, str]] = []
+    buffer: list[str] = []
+    quote: list[str] = []
+
+    def _flush_quote() -> None:
+        if quote:
+            blocks.append(("quote", "\n".join(quote)))
+            quote.clear()
+
+    def _flush_markdown() -> None:
+        if buffer:
+            blocks.append(("markdown", "\n".join(buffer)))
+            buffer.clear()
+
+    for line in markdown_text.splitlines():
+        if line.lstrip().startswith(">"):
+            _flush_markdown()
+            stripped = line.lstrip()[1:]
+            if stripped.startswith(" "):
+                stripped = stripped[1:]
+            quote.append(stripped)
+        else:
+            _flush_quote()
+            buffer.append(line)
+
+    _flush_quote()
+    _flush_markdown()
+    return blocks
+
+
+def _build_body(markdown_text: str) -> str:
+    """Construit le corps HTML du document, encadrés compris."""
+    parts: list[str] = []
+    for kind, content in _split_blocks(markdown_text):
+        if kind == "markdown":
+            parts.append(_markdown_fragment_to_html(content))
+            continue
+        inner = _markdown_fragment_to_html(content)
+        # Un emplacement de capture d'écran (bloc encadré bleu) se distingue
+        # d'un encadré d'avertissement (jaune) : la classe CSS suit l'usage.
+        css_class = "capture" if "CAPTURE" in content else "encadre"
+        parts.append(f'<div class="{css_class}">{inner}</div>')
+    return "\n".join(parts)
+
+
 def render_pdf(markdown_text: str, output_path: Path) -> None:
     """Rend ``markdown_text`` en PDF à l'emplacement ``output_path``."""
-    body = _markdown_to_body(markdown_text)
+    body = _build_body(markdown_text)
     document = QTextDocument()
     document.setHtml(f"<html><head><style>{_STYLESHEET}</style></head><body>{body}</body></html>")
 

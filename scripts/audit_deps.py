@@ -42,10 +42,10 @@ def main() -> int:
         cmd.append("--all")
 
     print(f"ES-12 — audit des dépendances de Tscan ({'complet' if '--full' in sys.argv else 'directes'})...")
-    subprocess.run(cmd, check=False)
+    result = subprocess.run(cmd, check=False)
     # pip-audit retourne 1 si des vulnérabilités sont trouvées : on propage ce
     # code pour qu'un CI / une vérification humaine le repèrent explicitement.
-    return 0
+    return result.returncode
 
 
 if __name__ == "__main__":

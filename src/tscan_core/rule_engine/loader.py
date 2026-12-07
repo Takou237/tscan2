@@ -38,6 +38,8 @@ def load_rules(rules_dir: Path | str = DEFAULT_RULES_DIR) -> list[RuleDefinition
     rules: list[RuleDefinition] = []
 
     for yaml_file in sorted(rules_dir.glob("*.yaml")):
+        if yaml_file.name == "manifest.yaml":
+            continue
         try:
             with yaml_file.open("r", encoding="utf-8") as handle:
                 data = yaml.safe_load(handle)

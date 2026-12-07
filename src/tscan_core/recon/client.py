@@ -182,6 +182,15 @@ def fetch_url(
             merged_headers.update(headers)
         headers = merged_headers
 
+    # Contrôle strict du périmètre (LOT-11, ES-02) : avant envoi ET après redirection.
+    scope_policy = getattr(http_client, "_tscan_scope_policy", None)
+    if scope_policy is not None:
+        allowed, reason = scope_policy.check_url(url)
+        if not allowed:
+            from tscan_core.scan.scope import ScopeViolationError
+
+            raise ScopeViolationError(f"Requête bloquée hors périmètre : {reason}")
+
     # Retry avec backoff exponentiel (base réglable pour les sondes de détection)
     last_exception = None
     request_log = getattr(http_client, "_tscan_request_log", None)
@@ -194,6 +203,15 @@ def fetch_url(
             if timeout is not None:
                 kwargs["timeout"] = timeout
             response = http_client.get(url, headers=headers, **kwargs)
+            if scope_policy is not None:
+                final_url = str(response.url)
+                allowed_final, reason_final = scope_policy.check_url(final_url)
+                if not allowed_final:
+                    from tscan_core.scan.scope import ScopeViolationError
+
+                    raise ScopeViolationError(
+                        f"Redirection bloquée hors périmètre ({final_url}) : {reason_final}"
+                    )
             received_at = datetime.now(UTC)
             rtt_ms = (received_at - sent_at).total_seconds() * 1000.0
 
@@ -202,6 +220,12 @@ def fetch_url(
                     reason = response.reason_phrase or ""
                 except AttributeError:  # pragma: no cover - champ indisponible
                     reason = ""
+                from tscan_core.scan.auth import mask_headers_for_log
+
+                resp_headers_log = mask_headers_for_log(
+                    {key.lower(): value for key, value in response.headers.items()}
+                )
+                req_headers_log = mask_headers_for_log(dict(headers or {}))
                 request_log.add(
                     RequestRecord(
                         id=request_id or 0,
@@ -211,6 +235,9 @@ def fetch_url(
                         url=url,
                         status_code=response.status_code,
                         reason=reason,
+                        request_headers=req_headers_log,
+                        response_headers=resp_headers_log,
+                        rtt_ms=rtt_ms,
                     )
                 )
 

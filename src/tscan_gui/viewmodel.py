@@ -24,7 +24,9 @@ from dataclasses import dataclass, field
 from sqlalchemy.orm import Session
 
 from tscan_core.db import DEFAULT_DB_PATH, get_engine, get_session, init_db
-from tscan_core.models import Finding, FindingStatus
+from tscan_core.history import compute_diff, compute_fp_stats
+from tscan_core.knowledge_base import apply_whitelist
+from tscan_core.models import Finding, FindingStatus, Scan
 
 # Séverités ordonnées de la plus critique à la plus faible (partagé avec le
 # rapport). Permet de trier la liste des résultats.
@@ -99,6 +101,8 @@ class FindingRow:
     # Nombre d'instances de la même vulnérabilité (même cible + titre +
     # catégorie). Toujours ≥ 1 : une ligne regroupe toutes les instances.
     instance_count: int = 1
+    corroboration_status: str | None = None
+    review_priority: str | None = None
 
 
 @dataclass
@@ -118,6 +122,8 @@ class FindingDetail:
     score_explanation: list[str] = field(default_factory=list)
     evidences: list[str] = field(default_factory=list)
     history: list[str] = field(default_factory=list)
+    corroboration_status: str | None = None
+    review_priority: str | None = None
 
 
 def open_default_db() -> Session:
@@ -142,6 +148,7 @@ def list_findings(
     status: str | None = None,
     severity: str | None = None,
     query_text: str | None = None,
+    priority_review_only: bool = False,
 ) -> list[FindingRow]:
     """Liste les résultats en base avec filtres optionnels (cible, statut,
     gravité, texte), triés de la gravité la plus critique à la plus faible.
@@ -160,8 +167,13 @@ def list_findings(
         q = q.filter_by(status=FindingStatus(status))
     if severity is not None:
         q = q.filter_by(severity=severity)
+    if priority_review_only:
+        q = q.filter(Finding.review_priority == "high")
 
-    findings = q.all()
+    # Même périmètre d'affichage que la CLI et les rapports : la whitelist est
+    # non destructive, elle masque uniquement le bruit déclaré et ne supprime
+    # rien de la base.
+    findings = apply_whitelist(q.all())
 
     if query_text:
         lowered = query_text.strip().lower()
@@ -205,6 +217,8 @@ def list_findings(
                 matched_at=first.matched_at,
                 score=first.confidence_score,
                 instance_count=len(members),
+                corroboration_status=first.corroboration_status,
+                review_priority=first.review_priority,
             )
         )
     return rows
@@ -249,5 +263,39 @@ def get_finding_detail(session: Session, finding_id: int) -> FindingDetail | Non
         score_explanation=score_explanation,
         evidences=evidences,
         history=history,
+        corroboration_status=finding.corroboration_status,
+        review_priority=finding.review_priority,
     )
+
+
+def list_scans_for_gui(session: Session) -> list[dict]:
+    """Retourne les scans triés du plus récent au plus ancien pour la vue Diff (LOT-03)."""
+    scans = session.query(Scan).order_by(Scan.id.desc()).all()
+    return [
+        {
+            "id": s.id,
+            "target": s.target,
+            "source": s.source,
+            "started_at": s.started_at.isoformat(timespec="seconds") if s.started_at else "",
+            "label": (
+                f"#{s.id} — {s.target} ({s.source}, "
+                f"{s.started_at.strftime('%Y-%m-%d %H:%M') if s.started_at else 'n/a'})"
+            ),
+        }
+        for s in scans
+    ]
+
+
+def compare_scans_for_gui(session: Session, scan_a_id: int, scan_b_id: int):
+    """Compare deux scans en lecture seule pour la GUI (LOT-03)."""
+    scan_a = session.get(Scan, scan_a_id)
+    scan_b = session.get(Scan, scan_b_id)
+    if scan_a is None or scan_b is None:
+        raise ValueError("Scan sélectionné introuvable.")
+    return compute_diff(scan_a, scan_b)
+
+
+def get_fp_stats_for_gui(session: Session, by: str = "rule"):
+    """Agrège les statistiques de faux positifs en lecture seule pour la GUI (LOT-05)."""
+    return compute_fp_stats(session, by=by, include_wilson=True)
 

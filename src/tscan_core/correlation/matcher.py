@@ -58,14 +58,20 @@ class CorrelationGroup:
 
 
 def correlate(findings: list[Finding]) -> list[CorrelationGroup]:
-    """Regroupe une liste de `Finding` (typiquement : tous ceux d'une même
-    cible) par catégorie + emplacement normalisé."""
+    """Regroupe une liste de `Finding` par empreinte ou par catégorie + emplacement normalisé."""
     groups: dict[tuple[str, str], CorrelationGroup] = {}
+    fp_index: dict[str, tuple[str, str]] = {}
 
     for finding in findings:
         target = finding.scan.target if finding.scan is not None else ""
         location = normalize_location(finding.matched_at, target)
-        key = (finding.category, location)
+        fp = getattr(finding, "fingerprint", None)
+        if fp and fp in fp_index:
+            key = fp_index[fp]
+        else:
+            key = (finding.category, location)
+            if fp:
+                fp_index[fp] = key
 
         if key not in groups:
             groups[key] = CorrelationGroup(category=finding.category, location=location)

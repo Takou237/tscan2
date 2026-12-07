@@ -1,0 +1,67 @@
+id: RULE-INFO-ALERT-001
+name: "Avis d'observation importé sans famille de menace"
+category: other
+severity: info
+version: "1.1.0"
+created_at: "2026-10-29"
+updated_at: "2026-10-29"
+
+description: >
+  Règle fourre-tout de la catégorie `other` (parité OWASP ZAP 10111 et
+  10112, et toute alerte importée non rattachable à une famille de menace
+  du MVP). Deux origines possibles, toutes deux assumées : les avis passifs
+  d'observation des scanners externes (« Authentication Request Identified »,
+  « Session Management Response Identified » — des constats sans menace
+  propre, volontairement classés en `other` par les parseurs d'import), et
+  le rattachement incertain d'une alerte exotique pour laquelle aucun
+  mot-clé connu n'a correspondu (`importers/common.py` : rattacher parce que
+  certain, ou marquer `other`, jamais deviner).
+
+  C'est l'unique règle de la catégorie `other` : tout constat importé de
+  cette catégorie est scoré avec elle, mots-clés présents dans son titre ou
+  pas (le moteur de scoring résout la règle par catégorie ; la liste de
+  mots-clés ne sert qu'à départager le jour où la catégorie porterait
+  plusieurs règles).
+
+detection:
+  keywords:
+    - authentication request
+    - requête d'authentification
+    - session management response
+    - réponse de gestion de session
+    - information disclosure
+    - divulgation d'information
+
+validation:
+  method: passive
+  description: >
+    Validation passive : l'avis est porté par le résultat de l'outil source,
+    sans aucune sonde propre ni requête supplémentaire. Toute vérification
+    complémentaire relève de la revue analytique, famille par famille.
+
+evidence_expected:
+  - "Alerte source (titre, outil, emplacement) sans famille de menace identifiée"
+
+recommendation: >
+  Ne constitue en soi ni une vulnérabilité ni une confirmation : traiter
+  l'avis comme une piste d'analyse. Les avis ZAP 10111/10112 alimentent une
+  revue du flux d'authentification et de la gestion de session ; une alerte
+  exotique non rattachable se documente puis se classe « Faux positif »
+  (tscan correct) ou se rattache à une règle dédiée si une famille
+  s'impose à la lecture.
+
+references:
+  - "https://www.zaproxy.org/docs/alerts/10111/"
+  - "https://www.zaproxy.org/docs/alerts/10112/"
+
+checks: []
+
+confidence:
+  # Contrainte chiffrée : le pré-filtrage contextuel applique une pénalité
+  # de 0,15 à la catégorie `other` (`correlation/prefilter.py`). Pour que le
+  # score final franchisse le seuil de passage automatique en `Probable`
+  # (0,55, `correlation/scoring.py`), le score de base doit être au moins de
+  # l'ordre de 0,70 ; la valeur 0,75 assure la marge sur tous les chemins
+  # d'arrondi flottant (0,70 - 0,15 tombe à 0,5499… en FP64, sous le seuil).
+  base_score: 0.75
+  multi_source_bonus: 0.10

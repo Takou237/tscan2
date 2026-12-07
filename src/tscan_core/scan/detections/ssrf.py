@@ -10,6 +10,8 @@ sortant n'est généré : l'URL pointe vers la propre boucle locale de la cible
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from tscan_core.recon.client import RootResponse
 from tscan_core.scan.config import ScanConfig
 from tscan_core.scan.detections import DetectionResult
@@ -48,15 +50,17 @@ def run(
     pages: dict | None = None,
     on_event=None,
 ) -> list[DetectionResult]:
-    del root, started_at, pages
+    del started_at, pages
 
     base = config.target.rstrip("/")
     results: list[DetectionResult] = []
+    root_body_lower = (root.body or "").lower()
 
     for path in PROBE_PATHS:
         for param in SSRF_PARAMS:
             # L'URL testée pointe vers la boucle locale de la cible.
-            probe_url = f"{base}{path}?{param}=http://127.0.0.1/"
+            payload = "http://127.0.0.1/"
+            probe_url = f"{base}{path}?{param}={payload}"
             page = probe_fetch(client, probe_url, observations, on_event)
             if page is None:
                 continue
@@ -64,7 +68,8 @@ def run(
             if page.status_code not in (200, 204, 500, 502, 503):
                 continue
 
-            marker = _matching_signature(page.body)
+            cleaned_body = _strip_reflected_payload(page.body, payload)
+            marker = _matching_signature(cleaned_body, ignore_body_lower=root_body_lower)
             if marker is None:
                 continue
 
@@ -103,10 +108,18 @@ def run(
     return results
 
 
-def _matching_signature(body: str) -> str | None:
-    """Retourne la première signature SSRF présente dans le corps, sinon None."""
+def _strip_reflected_payload(body: str, payload: str) -> str:
+    """Supprime les simples réflexions URL/HTML de la charge `http://127.0.0.1/`."""
+    cleaned = body.replace(payload, "")
+    encoded = quote(payload, safe="")
+    cleaned = cleaned.replace(encoded, "").replace(encoded.lower(), "")
+    return cleaned
+
+
+def _matching_signature(body: str, *, ignore_body_lower: str = "") -> str | None:
+    """Retourne la première signature SSRF absente de la racine, sinon None."""
     lowered = body.lower()
     for signature in SSRF_SIGNATURES:
-        if signature in lowered:
+        if signature in lowered and signature not in ignore_body_lower:
             return signature
     return None

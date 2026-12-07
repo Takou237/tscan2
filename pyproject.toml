@@ -1,6 +1,6 @@
 [project]
 name = "tscan"
-version = "0.1.0"
+version = "0.3.0"
 description = "Plateforme d'analyse, de corrélation et de validation de vulnérabilités de sécurité"
 requires-python = ">=3.11"
 readme = "README.md"
@@ -12,7 +12,7 @@ dependencies = [
     # Décompression des réponses Brotli : client.py annonce « br » dans
     # Accept-Encoding ; sans ce paquet, httpx renvoie un corps compressé
     # illisible et toutes les détections HTML passives échouent.
-    "brotli>=1.1",
+    "brotli>=1.2.1",
     "beautifulsoup4>=4.12",
     "lxml>=5.0",
     "pyyaml>=6.0",
@@ -33,6 +33,9 @@ dev = [
     # donc pas urllib3, mais l'audit ES-12 porte sur tout l'environnement :
     # sans ce plancher, `pip-audit` signale l'environnement comme vulnérable.
     "urllib3>=2.8.0",
+]
+capture = [
+    "playwright>=1.40",
 ]
 
 [project.scripts]

@@ -273,6 +273,7 @@ def test_abstained_probe_becomes_potential_false_positive_finding(lab_server) ->
                     .filter(Finding.status == FindingStatus.POTENTIAL_FALSE_POSITIVE)
                     .all()
                 )
+                assert outcome.potential_false_positives == len(pfps)
                 abstained = [f for f in pfps if (f.check_id or "").startswith("anti-fp:")]
 
                 assert abstained, (

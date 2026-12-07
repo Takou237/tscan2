@@ -1,19 +1,17 @@
 """Re-vérification active non destructive des constats de scan (RF-23).
 
 Phase de seconde observation du scan actif : une fois les détections
-persistées (statut ``Probable``), ce module re-évalue chaque constat pour
-ajuster SA CONFIANCE, sans jamais se substituer à la décision de l'analyste
-(RF-12) :
+persistées (statut ``Probable``), ce module re-évalue chaque constat. Seul un
+fait reproduit conserve le statut ``Probable`` ; tout constat qui n'est pas
+re-vérifié avec succès devient ``potentiel_faux_positif`` pour revue humaine.
+Le module ne se substitue jamais à la décision de l'analyste (RF-12) :
 
 - fait décisif **reproduit** par une nouvelle requête -> score renforcé
   (plafonné à 0,85) mais statut inchangé (``Probable``) : le moteur ne
   confirme jamais, « Confirmée » est un verdict humain ;
-- fait décisif **contredit** par une nouvelle observation (familles à
-  re-vérification précise) -> statut ``potentiel_faux_positif`` et score
-  réduit, pour revue analytique prioritaire (comme la confiance « Low » de
-  ZAP) ;
-- sonde de re-vérification **en échec réseau** -> constat laissé tel quel,
-  échec tracé (ES-05).
+- fait décisif **non reproduit** ou re-vérification impossible -> statut
+  ``potentiel_faux_positif`` et score réduit, pour revue analytique prioritaire
+  (comme la confiance « Low » de ZAP) ; l'échec de sonde est également tracé.
 
 La re-vérification réutilise les familles de détection déjà implémentées
 (``tscan_core.scan.detections`` et ``tscan_core.scan.checks``) : aucune
@@ -27,6 +25,7 @@ import re
 from datetime import datetime
 from urllib.parse import urlparse
 
+import httpx
 from sqlalchemy.orm import Session
 
 from tscan_core.knowledge_base.update_manager import lookup_component
@@ -40,9 +39,12 @@ from tscan_core.rule_engine.schema import RuleDefinition
 from tscan_core.scan.checks import evaluate_rule_checks, is_path_exposed
 from tscan_core.scan.config import ScanConfig
 from tscan_core.scan.detections import (
+    big_redirect,
     check_deadline,
     cmd_injection,
+    cookies,
     cors,
+    csp,
     csrf,
     directory_listing,
     header_injection,
@@ -51,13 +53,19 @@ from tscan_core.scan.detections import (
     open_redirect,
     path_traversal,
     permissions_policy,
+    security_headers,
     sensitive_files,
     sqli,
+    sri,
     ssrf,
     ssti,
+    timestamp,
     tls_weak,
+    waf,
     weak_hash,
+    xdomain_js,
     xss,
+    zap_passive,
 )
 from tscan_core.scan.progress import notify
 from tscan_core.status import AUTOMATIC_ACTOR, change_status
@@ -77,51 +85,9 @@ REVERIFY_CAP = 0.85
 REVERIFY_PENALTY = 0.15
 PFP_FLOOR = 0.30
 
-NOT_REPRODUCED_REASON = (
-    "Fait décisif non reproduit lors de la re-vérification active non destructive "
-    "(RF-23) : constat placé en potentiel faux positif pour revue analytique."
-)
-
-# Familles dont la re-vérification est une ré-observation PRÉCISE du même
-# fait (même en-tête, même check, même route, même CVE rattachable, ou même
-# charge de sonde rejouée via `probe_info`) : une non-reproduction y est une
-# vraie contradiction, donc un signal de faux positif. Les familles en code
-# SANS charge rejouable (passives : CSRF, cookies, CSP, SRI, timestamp, ...)
-# rejouent leur famille entière sur un périmètre plus restreint : une
-# non-reproduction n'y est pas une preuve de faux positif.
-_PRECISE_RECHECK_RULE_IDS = frozenset(
-    {
-        # Déclaratives : ré-observation précise d'un en-tête / check / route / CVE.
-        "RULE-MISCONFIG-001",
-        "RULE-CLICKJACKING-001",
-        "RULE-BAC-001",
-        "RULE-VULNCOMP-001",
-        # Actives avec charge rejouable (`probe_info`) : sqli, xss, ssti,
-        # commande, ssrf, path traversal, fichiers sensibles, listing, CORS,
-        # redirection ouverte, injection de header.
-        "RULE-SQLI-001",
-        "RULE-XSS-001",
-        "RULE-SSTI-001",
-        "RULE-CMD-INJECTION-001",
-        "RULE-SSRF-001",
-        "RULE-PATH-TRAVERSAL-001",
-        "RULE-SENSITIVE-FILES-001",
-        "RULE-LISTING-001",
-        "RULE-CORS-001",
-        "RULE-OPEN-REDIRECT-001",
-        "RULE-HDR-INJECTION-001",
-        # Familles de parité ZAP dédiées depuis P7 : constat par page avec
-        # probe_info rejouable (header_absent / body_regex) — une
-        # non-reproduction y est une vraie contradiction (l'alerte ne porte
-        # plus sur la page), donc un signal de faux positif exploitable.
-        "RULE-PERMISSIONS-NOTSET-001",
-        "RULE-MODERN-APP-001",
-        # En-têtes absents (suite P7) : constat par page avec probe_info
-        # header_absent rejouable — même sémantique de contradiction.
-        "RULE-HSTS-NOTSET-001",
-        "RULE-XCTO-NOTSET-001",
-        "RULE-XFO-NOTSET-001",
-    }
+NOT_REVERIFIED_REASON = (
+    "Re-vérification active non destructive (RF-23) non concluante : constat "
+    "placé en potentiel faux positif pour revue analytique."
 )
 
 
@@ -141,9 +107,9 @@ def reverify_active_findings(
     Ajustement de confiance (ZAP-like) :
     - fait reproduit -> score renforcé (plafonné à 0,85), statut inchangé
       (``Probable`` : seule l'analyste confirme, RF-12) ;
-    - fait contredit (familles à re-vérification précise) -> statut
+    - fait non reproduit, famille non re-vérifiable ou sonde en échec -> statut
       ``potentiel_faux_positif``, score réduit, historique tracé ;
-    - sonde en échec réseau -> constat laissé tel quel (ES-05).
+    - seule une re-vérification positive laisse le constat ``Probable``.
 
     Ne lève jamais ``ReconError``.
     """
@@ -177,6 +143,15 @@ def reverify_active_findings(
         except ReconError as exc:
             observations.setdefault("confirmations", {})[finding.id] = str(exc)
             probe_errors += 1
+            _flag_potential_false_positive(
+                session,
+                finding,
+                detail=(
+                    "La sonde de re-vérification a échoué avant de pouvoir "
+                    f"reproduire le fait ({exc})."
+                ),
+            )
+            potential_false_positives += 1
             notify(on_event, "confirm", f"Sonde échouée pour « {finding.title} »", None)
             continue
 
@@ -189,18 +164,15 @@ def reverify_active_findings(
                 f"« {finding.title} » — fait reproduit, score renforcé",
                 None,
             )
-        elif finding.rule_id in _PRECISE_RECHECK_RULE_IDS:
+        else:
             _flag_potential_false_positive(session, finding)
             potential_false_positives += 1
             notify(
                 on_event,
                 "confirm",
-                f"« {finding.title} » — fait contredit, potentiel faux positif",
+                f"« {finding.title} » — non re-vérifié, potentiel faux positif",
                 None,
             )
-        else:
-            _note_not_reproduced(session, finding)
-
     if reproduced:
         observations["reproduced"] = reproduced
     if potential_false_positives:
@@ -228,18 +200,18 @@ def _one(
     """Re-observation du constat : True si le fait décisif est toujours observé.
 
     Aucun effet de bord sur le score ni le statut : la décision de renforcer
-    (``_reward``), de signaler un potentiel faux positif (``_flag_...``) ou de
-    laisser le constat tel quel (`_note_not_reproduced`) revient à l'appelant.
+    (``_reward``) ou de signaler un potentiel faux positif (``_flag_...``)
+    revient à l'appelant.
 
     Deux stratégies :
     - **Ré-observation précise** (familles à charge rejouable, RF-23) : quand
       le constat porte un `probe_info` (URL de re-sonde + signal décisif), on
       rejoue EXACTEMENT la charge qui avait produit le constat et on vérifie
-      que le signal caractéristique se reproduit. Une non-reproduction y est
-      une vraie contradiction, donc un signal de faux positif.
+      que le signal caractéristique se reproduit.
     - **Ré-observation de famille** (repli historique) : sinon, on ré-exécute
-      la famille entière sur un périmètre restreint ; une non-reproduction n'y
-      est pas une preuve de faux positif (simple note).
+      la famille entière sur un périmètre restreint. Dans les deux cas, une
+      non-reproduction est classée en potentiel faux positif par la politique
+      de validation stricte.
     """
     probe_info = _probe_info_of(finding)
     if probe_info is not None:
@@ -249,6 +221,7 @@ def _one(
 
     runner = _CODE_RUNNERS.get(finding.rule_id)
     if runner is not None:
+        _ensure_matched_page_cached(finding, config, client, cache)
         fresh_keys = runner(config, client, observations, cache, on_event)
         return _match_key(finding.matched_at) in fresh_keys
 
@@ -337,14 +310,21 @@ def _precise_reobserve(
     else:
         headers = None
 
-    page = fetch_url(client, request_url, headers=headers, **_REVERIFY_KWARGS)
+    signal_type = probe_info.get("signal_type")
+    if signal_type == "open_redirect":
+        # Ne pas suivre la redirection vers un domaine externe fictif (.invalid).
+        with httpx.Client(
+            follow_redirects=False, timeout=_REVERIFY_KWARGS["timeout"]
+        ) as redirect_client:
+            page = fetch_url(redirect_client, request_url, headers=headers, **_REVERIFY_KWARGS)
+    else:
+        page = fetch_url(client, request_url, headers=headers, **_REVERIFY_KWARGS)
     notify(on_event, "confirm", f"GET {request_url} -> {page.status_code}", None)
 
     signals = probe_info.get("signals")
     if isinstance(signals, list) and signals:
         return all(_recheck_signal(sig, page) for sig in signals)
 
-    signal_type = probe_info.get("signal_type")
     if signal_type is None:
         return False
     return _recheck_special(signal_type, probe_info, page)
@@ -478,19 +458,31 @@ def _reward(session: Session, finding: Finding) -> None:
     )
 
 
-def _flag_potential_false_positive(session: Session, finding: Finding) -> None:
-    """Fait contredit par la nouvelle observation : constat en potentiel faux
-    positif (à revoir par l'analyste), score réduit, historique tracé."""
+def _flag_potential_false_positive(
+    session: Session,
+    finding: Finding,
+    detail: str | None = None,
+) -> None:
+    """Constat non re-vérifié avec succès : potentiel faux positif.
+
+    Une sonde peut fournir un détail spécifique (par exemple une erreur réseau),
+    conservé dans l'explication et la preuve pour la revue de l'analyste.
+    """
     old = finding.confidence_score or 0.5
     new = max(PFP_FLOOR, old - REVERIFY_PENALTY)
     finding.confidence_score = round(new, 2)
 
     explanation = _load_explanation(finding)
     explanation.append(
-        "Re-vérification active contradictoire (RF-23) : le fait décisif n'est "
-        f"plus reproduit sur {finding.matched_at or finding.scan.target}. Score "
-        f"réduit de {old:.2f} à {finding.confidence_score:.2f} — constat placé "
-        "en potentiel faux positif pour revue analytique."
+        (
+            detail
+            or "Le fait décisif n'a pas été reproduit sur "
+            f"{finding.matched_at or finding.scan.target}."
+        )
+        + (
+            f" Score réduit de {old:.2f} à {finding.confidence_score:.2f} — constat "
+            "placé en potentiel faux positif pour revue analytique."
+        )
     )
     finding.score_explanation = json.dumps(explanation, ensure_ascii=False)
     session.add(
@@ -498,9 +490,10 @@ def _flag_potential_false_positive(session: Session, finding: Finding) -> None:
             finding_id=finding.id,
             evidence_type=EvidenceType.NOTE,
             content_text=(
-                "Re-vérification active non destructive contradictoire : le fait "
-                "décisif n'a pas été reproduit (ou a disparu) sur une nouvelle "
-                "requête. Constat placé en potentiel faux positif pour revue analytique."
+                "Re-vérification active non destructive non concluante : le fait "
+                "décisif n'a pas été re-vérifié avec succès. "
+                f"{detail + ' ' if detail else ''}"
+                "Constat placé en potentiel faux positif pour revue analytique."
             ),
         )
     )
@@ -509,28 +502,29 @@ def _flag_potential_false_positive(session: Session, finding: Finding) -> None:
         finding,
         FindingStatus.POTENTIAL_FALSE_POSITIVE,
         changed_by=AUTOMATIC_ACTOR,
-        reason=NOT_REPRODUCED_REASON,
-    )
-
-
-def _note_not_reproduced(session: Session, finding: Finding) -> None:
-    """Famille en code : non-reproduction sur le périmètre restreint de la
-    confirmation. Le constat reste Probable, sans changer de score, mais une
-    trace est laissée pour l'analyste."""
-    session.add(
-        Evidence(
-            finding_id=finding.id,
-            evidence_type=EvidenceType.NOTE,
-            content_text=(
-                "Re-vérification active : le fait n'a pas été re-produit par la "
-                "sonde de confirmation (périmètre restreint de la famille). "
-                "Constat laissé Probable pour revue analytique."
-            ),
-        )
+        reason=NOT_REVERIFIED_REASON,
     )
 
 
 # --- Familles en code : re-vérification par ré-observation directe ---
+
+
+def _ensure_matched_page_cached(
+    finding: Finding, config: ScanConfig, client, cache: dict
+) -> None:
+    """Met en cache la sous-page `finding.matched_at` pour re-vérifier les constats passifs."""
+    url = (finding.matched_at or "").strip()
+    if not url.startswith(("http://", "https://")):
+        return
+    if _match_key(url) == _match_key(config.target):
+        return
+    pages = cache.setdefault("pages", {})
+    if url in pages:
+        return
+    try:
+        pages[url] = fetch_url(client, url, **_REVERIFY_KWARGS)
+    except ReconError:
+        pass
 
 
 def _run_xss(
@@ -724,6 +718,41 @@ def _run_tls(config: ScanConfig, client, observations: dict, cache: dict) -> set
     return {_match_key(r.matched_at) for r in tls_weak.run(config, {"tls": info.to_dict()})}
 
 
+def _make_pages_runner(module):
+    """Fabrique de re-vérification pour les familles passives prenant `pages`."""
+
+    def _runner(
+        config: ScanConfig, client, observations: dict, cache: dict, on_event=None
+    ) -> set[str]:
+        root = _fresh_root(config, client, cache, on_event)
+        pages = cache.get("pages") or {}
+        return {
+            _match_key(r.matched_at)
+            for r in module.run(
+                config, client, root, observations, pages=pages, on_event=on_event
+            )
+        }
+
+    return _runner
+
+
+_run_csrf = _make_pages_runner(csrf)
+_run_listing = _make_pages_runner(directory_listing)
+_run_weak_hash = _make_pages_runner(weak_hash)
+_run_permissions_policy = _make_pages_runner(permissions_policy)
+_run_modern_web_app = _make_pages_runner(modern_web_app)
+_run_header_notset = _make_pages_runner(header_notset)
+_run_waf = _make_pages_runner(waf)
+_run_csp = _make_pages_runner(csp)
+_run_security_headers = _make_pages_runner(security_headers)
+_run_zap_passive = _make_pages_runner(zap_passive)
+_run_cookies = _make_pages_runner(cookies)
+_run_sri = _make_pages_runner(sri)
+_run_xdomain_js = _make_pages_runner(xdomain_js)
+_run_timestamp = _make_pages_runner(timestamp)
+_run_big_redirect = _make_pages_runner(big_redirect)
+
+
 _CODE_RUNNERS = {
     "RULE-XSS-001": _run_xss,
     "RULE-CSRF-001": _run_csrf,
@@ -744,6 +773,36 @@ _CODE_RUNNERS = {
     "RULE-HSTS-NOTSET-001": _run_header_notset,
     "RULE-XCTO-NOTSET-001": _run_header_notset,
     "RULE-XFO-NOTSET-001": _run_header_notset,
+    "RULE-WAF-001": _run_waf,
+    "RULE-CSP-NOTSET-001": _run_csp,
+    "RULE-CSP-WILDCARD-001": _run_csp,
+    "RULE-CSP-UNSAFE-INLINE-SCRIPT-001": _run_csp,
+    "RULE-CSP-UNSAFE-INLINE-STYLE-001": _run_csp,
+    "RULE-CSP-NO-FALLBACK-001": _run_csp,
+    "RULE-XPOWEREDBY-001": _run_security_headers,
+    "RULE-COOKIE-001": _run_cookies,
+    "RULE-SRI-001": _run_sri,
+    "RULE-XDOMAIN-JS-001": _run_xdomain_js,
+    "RULE-TIMESTAMP-001": _run_timestamp,
+    "RULE-BIG-REDIRECT-001": _run_big_redirect,
+    "RULE-CT-MISSING-001": _run_zap_passive,
+    "RULE-SUSPICOMM-001": _run_zap_passive,
+    "RULE-CACHE-CONTROL-001": _run_zap_passive,
+    "RULE-RETRIEVED-CACHE-001": _run_zap_passive,
+    "RULE-SERVER-HEADER-001": _run_zap_passive,
+    "RULE-XASPNET-001": _run_zap_passive,
+    "RULE-XCHROME-001": _run_zap_passive,
+    "RULE-XDEBUG-001": _run_zap_passive,
+    "RULE-TABNABBING-001": _run_zap_passive,
+    "RULE-WEAK-AUTH-001": _run_zap_passive,
+    "RULE-HASH-001": _run_zap_passive,
+    "RULE-BASE64-001": _run_zap_passive,
+    "RULE-SOURCE-001": _run_zap_passive,
+    "RULE-AUTH-REQ-001": _run_zap_passive,
+    "RULE-SESSION-MGMT-001": _run_zap_passive,
+    "RULE-SENSITIVE-URL-001": _run_zap_passive,
+    "RULE-CROSS-DOMAIN-001": _run_zap_passive,
+    "RULE-CHARSET-001": _run_zap_passive,
 }
 
 

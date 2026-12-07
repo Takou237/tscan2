@@ -99,4 +99,4 @@ def test_import_unknown_format_raises() -> None:
     init_db(engine)
 
     with get_session(engine) as session, pytest.raises(UnsupportedFormatError):
-        import_file(session, source="acunetix", target="example.test", file_path=FIXTURES / "nuclei_sample.jsonl")
+        import_file(session, source="unknown_scanner", target="example.test", file_path=FIXTURES / "nuclei_sample.jsonl")

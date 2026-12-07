@@ -106,7 +106,41 @@ td {{ background-color: #e8e8e8; }}
 def render_html(report: Report) -> str:
     """Rend un rapport au format HTML de style ZAP (RF-29, parité ZAP)."""
     site_blocks = "\n".join(_render_site(rt, report) for rt in report.targets)
-    return _TEMPLATE.format(site_blocks=site_blocks)
+    stats_block = _render_fp_stats_html(report)
+    return _TEMPLATE.format(site_blocks=site_blocks + stats_block)
+
+
+def _render_fp_stats_html(report: Report) -> str:
+    """Annexe statistique des taux de faux positifs par règle (LOT-05)."""
+    rows = getattr(report, "fp_stats", None) or []
+    if not rows:
+        return ""
+    body_rows = []
+    for r in rows:
+        rate_txt = f"{r['fp_rate'] * 100:.1f}%" if r.get("fp_rate") is not None else "—"
+        ci_txt = (
+            f"[{r['wilson_low'] * 100:.1f}%, {r['wilson_high'] * 100:.1f}%]"
+            if r.get("wilson_low") is not None and r.get("wilson_high") is not None
+            else "—"
+        )
+        body_rows.append(
+            "<tr>"
+            f"<td>{escape(str(r['key']))}</td>"
+            f"<td align='right'>{r['reviewed_count']}</td>"
+            f"<td align='right'>{r['confirmed_count']}</td>"
+            f"<td align='right'>{r['false_positive_count']}</td>"
+            f"<td align='right'>{rate_txt}</td>"
+            f"<td align='right'>{ci_txt}</td>"
+            "</tr>"
+        )
+    return (
+        "\n<h2>Annexe statistique — Taux de faux positifs par règle</h2>\n"
+        '<table class="alerts">\n'
+        "<tr><th>Règle</th><th>Revus</th><th>Confirmés</th><th>Faux positifs</th>"
+        "<th>Taux FP</th><th>IC Wilson (95 %)</th></tr>\n"
+        + "\n".join(body_rows)
+        + "\n</table>\n"
+    )
 
 
 def _render_site(target: ReportTarget, report: Report) -> str:
@@ -143,6 +177,7 @@ def _render_site(target: ReportTarget, report: Report) -> str:
     )
 
     anti_fp_block = _render_anti_fp(target)
+    diff_block = _render_diff_summary(target)
 
     return f"""
 <h2>
@@ -163,6 +198,7 @@ def _render_site(target: ReportTarget, report: Report) -> str:
 \t</table>
 \t<div class="spacer-lg"></div>
 {anti_fp_block}
+{diff_block}
 
 \t<h3>Alertes</h3>
 \t<table class="alerts">
@@ -179,6 +215,26 @@ def _render_site(target: ReportTarget, report: Report) -> str:
 \t<h3>Alert Detail</h3>
 \t\t{details}
 """
+
+
+def _render_diff_summary(target: ReportTarget) -> str:
+    """Section « Évolution depuis le dernier scan » (LOT-03), si >= 2 scans."""
+    diff = target.diff_summary
+    if not diff:
+        return ""
+    counts = diff.get("counts") or {}
+    return (
+        f"\t<h3>Évolution depuis le dernier scan (#{diff.get('scan_a_id')} → #{diff.get('scan_b_id')})</h3>\n"
+        "\t<ul>\n"
+        f"\t\t<li>Nouveaux : <strong>{counts.get('new', 0)}</strong></li>\n"
+        f"\t\t<li>Réouverts : <strong>{counts.get('reopened', 0)}</strong></li>\n"
+        f"\t\t<li>Corrigés : <strong>{counts.get('fixed', 0)}</strong></li>\n"
+        f"\t\t<li>Statut modifié : <strong>{counts.get('status_changed', 0)}</strong></li>\n"
+        f"\t\t<li>Gravité modifiée : <strong>{counts.get('severity_changed', 0)}</strong></li>\n"
+        f"\t\t<li>Persistants : <strong>{counts.get('persisting', 0)}</strong></li>\n"
+        "\t</ul>\n"
+        '\t<div class="spacer"></div>\n'
+    )
 
 
 def _render_anti_fp(target: ReportTarget) -> str:
@@ -286,6 +342,31 @@ def _render_alert_detail(title: str, group: list[ReportFinding]) -> str:
     # WASC / identifiant : on réutilise l'external_id ou la catégorie.
     plugin_id = first.external_id or first.category
 
+    risk_parts: list[str] = []
+    if first.risk_score is not None:
+        risk_parts.append(f"Risque {first.risk_score:.1f}/100")
+    if first.in_kev:
+        risk_parts.append("<strong>[CISA KEV]</strong>")
+    if first.epss_score is not None:
+        pct = f" ({first.epss_percentile * 100:.0f}e pct)" if first.epss_percentile is not None else ""
+        dt = f" — maj {escape(first.epss_date)}" if first.epss_date else ""
+        risk_parts.append(f"EPSS {first.epss_score:.3f}{pct}{dt}")
+    if first.corroboration_status:
+        if first.corroboration_status == "contradicted":
+            risk_parts.append("Corroboration : Contredit (potentiel faux positif)")
+        elif first.corroboration_status == "not_reproduced":
+            risk_parts.append("Corroboration : Non reproduit (à revoir en priorité)")
+        else:
+            risk_parts.append(f"Corroboration : {escape(first.corroboration_status)}")
+    risk_row = ""
+    if risk_parts:
+        risk_row = (
+            '\t\t\t\t<tr>\n'
+            '\t\t\t\t\t<td width="20%">Priorité / Exploitation</td>\n'
+            f'\t\t\t\t\t<td width="80%">{" | ".join(risk_parts)}</td>\n'
+            '\t\t\t\t</tr>\n'
+        )
+
     instance_rows = "\n".join(_render_instance(f) for f in group)
 
     return f"""<table class="results">
@@ -298,7 +379,7 @@ def _render_alert_detail(title: str, group: list[ReportFinding]) -> str:
 \t\t\t\t\t<td width="20%">Description</td>
 \t\t\t\t\t<td width="80%"><div>{_nl_to_br(escape(description))}</div></td>
 \t\t\t\t</tr>
-\t\t\t\t<TR vAlign="top"><TD colspan="2"></TD></TR>
+{risk_row}\t\t\t\t<TR vAlign="top"><TD colspan="2"></TD></TR>
 {instance_rows}
 \t\t\t\t<tr>
 \t\t\t\t\t<td width="20%">Instances</td>

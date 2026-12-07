@@ -11,10 +11,18 @@ que de s'en abstenir par convention.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterable
+
 import httpx
 from sqlalchemy.orm import Session
 
 from tscan_core.knowledge_base import cache, cpe
+from tscan_core.knowledge_base.epss_client import (
+    EpssClientError,
+    fetch_epss_scores,
+    normalize_cve_id,
+)
 from tscan_core.knowledge_base.kev_client import KevClientError, fetch_kev_catalog
 from tscan_core.knowledge_base.nvd_client import (
     CveRecord,
@@ -22,7 +30,9 @@ from tscan_core.knowledge_base.nvd_client import (
     search_cve_by_cpe,
     search_cve_by_keyword,
 )
-from tscan_core.models import CachedCve, KevEntry
+from tscan_core.models import CachedCve, EpssEntry, Finding, KevEntry
+
+_CVE_EXTRACT_RE = re.compile(r"CVE-\d{4}-\d{4,}", re.IGNORECASE)
 
 DEFAULT_TIMEOUT_SECONDS = 15.0
 
@@ -119,3 +129,70 @@ def check_kev(session: Session, cve_id: str) -> KevEntry | None:
     réseau : suppose une synchronisation déjà effectuée via
     `update_kev_catalog`)."""
     return cache.get_kev_entry(session, cve_id)
+
+
+def collect_known_cve_ids(session: Session) -> list[str]:
+    """Collecte les identifiants CVE présents en base (`CachedCve` et `Finding`)."""
+    seen: set[str] = set()
+    ordered: list[str] = []
+
+    def _add(raw: str | None) -> None:
+        if not raw:
+            return
+        for match in _CVE_EXTRACT_RE.findall(raw):
+            norm = normalize_cve_id(match)
+            if norm and norm not in seen:
+                seen.add(norm)
+                ordered.append(norm)
+
+    for (cve_id,) in session.query(CachedCve.cve_id).all():
+        _add(cve_id)
+    for ext_id, title, desc in session.query(
+        Finding.external_id, Finding.title, Finding.description
+    ).all():
+        _add(ext_id)
+        _add(title)
+        _add(desc)
+    return ordered
+
+
+def update_epss_for_cves(
+    session: Session,
+    cve_ids: Iterable[str] | None = None,
+    http_client: httpx.Client | None = None,
+    *,
+    force: bool = False,
+) -> int:
+    """Met à jour les scores EPSS en cache local (action explicite ES-09 / LOT-04)."""
+    targets = list(cve_ids) if cve_ids is not None else collect_known_cve_ids(session)
+    to_query: list[str] = []
+    seen: set[str] = set()
+    for raw in targets:
+        cve = normalize_cve_id(raw)
+        if cve is None or cve in seen:
+            continue
+        seen.add(cve)
+        if not force:
+            cached = cache.get_epss_entry(session, cve)
+            if cache.is_epss_fresh(cached):
+                continue
+        to_query.append(cve)
+
+    if not to_query:
+        return 0
+
+    client = http_client or httpx.Client(timeout=DEFAULT_TIMEOUT_SECONDS)
+    try:
+        records = fetch_epss_scores(client, to_query)
+    except EpssClientError as exc:
+        raise UpdateManagerError(str(exc)) from exc
+    finally:
+        if http_client is None:
+            client.close()
+
+    return cache.store_epss_records(session, to_query, records)
+
+
+def get_epss_cached(session: Session, cve_id: str) -> EpssEntry | None:
+    """Lit le score EPSS en cache local sans aucun appel réseau."""
+    return cache.get_epss_entry(session, cve_id)

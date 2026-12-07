@@ -331,7 +331,7 @@ def _parse_robots_txt(
                     urls.append(absolute)
         elif line.lower().startswith("allow:") or line.lower().startswith("disallow:"):
             path = line.split(":", 1)[1].strip()
-            if path and path != "/":
+            if path and path != "/" and "*" not in path and "$" not in path:
                 absolute = urljoin(base_url, path)
                 parsed = urlparse(absolute)
                 if parsed.netloc.lower() == base_netloc:

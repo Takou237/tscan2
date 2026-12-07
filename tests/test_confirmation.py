@@ -14,13 +14,15 @@ aucune ressource externe n'est contactée (ES-09).
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 import httpx
 
 from tscan_core.db import get_engine, get_session, init_db
-from tscan_core.models import Finding, FindingStatus, Scan
+from tscan_core.models import Finding, FindingStatus, Scan, ScanType
 from tscan_core.rule_engine.loader import load_rules
 from tscan_core.scan.config import ScanConfig
+from tscan_core.scan.confirmation import reverify_active_findings
 from tscan_core.scan.orchestrator import run_recon_scan
 from tscan_core.status import AUTOMATIC_ACTOR
 
@@ -127,7 +129,7 @@ def test_confirmation_contradicted_fact_flags_potential_false_positive(lab_serve
             assert finding.status_history[-1].new_status == FindingStatus.POTENTIAL_FALSE_POSITIVE
             assert finding.status_history[-1].changed_by == AUTOMATIC_ACTOR
             assert any(
-                "contradictoire" in e.content_text and "Re-vérification" in e.content_text
+                "non concluante" in e.content_text and "Re-vérification" in e.content_text
                 for e in finding.evidences
             )
 
@@ -138,10 +140,10 @@ def test_confirmation_contradicted_fact_flags_potential_false_positive(lab_serve
         client.close()
 
 
-def test_confirmation_probe_failure_keeps_finding_probable(lab_server) -> None:
-    """Une sonde de re-vérification qui échoue sur le réseau ne doit pas
-    dégrader le constat : la détection initiale de la route /admin/ reste au
-    statut ``Probable``, et l'échec est tracé dans les observations (ES-05)."""
+def test_confirmation_probe_failure_flags_potential_false_positive(lab_server) -> None:
+    """Une sonde de re-vérification qui échoue ne valide pas le constat :
+    selon la politique stricte, il passe en ``Potentiel faux positif`` et
+    l'échec reste tracé dans les observations (ES-05)."""
     engine = get_engine(":memory:")
     init_db(engine)
 
@@ -171,10 +173,11 @@ def test_confirmation_probe_failure_keeps_finding_probable(lab_server) -> None:
             finding = session.query(Finding).one()
             assert finding.rule_id == "RULE-BAC-001"
             assert finding.matched_at.rstrip("/").endswith("/admin")
-            assert finding.status == FindingStatus.PROBABLE
+            assert finding.status == FindingStatus.POTENTIAL_FALSE_POSITIVE
             assert "confirmations" in observations
             assert any("bloquée" in v for v in observations["confirmations"].values())
             assert observations["probe_errors"] == 1
+            assert observations["potential_false_positives"] == 1
             assert "reproduced" not in observations  # aucun constat reproduit
     finally:
         client.close()
@@ -198,6 +201,58 @@ def test_confirmation_is_idempotent_on_second_scan(lab_server) -> None:
         assert len(findings) == 2
         assert [f.scan_id for f in findings] == [first.scan_id, second.scan_id]
         assert all(f.status == FindingStatus.PROBABLE for f in findings)
+
+
+def test_confirmation_non_reproduced_non_precise_finding_is_flagged(lab_server) -> None:
+    """La règle stricte s'applique aussi aux familles sans re-vérification
+    précise : si la seconde observation ne reproduit pas le constat, il passe
+    en potentiel faux positif au lieu de rester Probable."""
+    engine = get_engine(":memory:")
+    init_db(engine)
+
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, text="<html><body>vide</body></html>")
+        ),
+        follow_redirects=True,
+    )
+    try:
+        with get_session(engine) as session:
+            scan = Scan(
+                scan_type=ScanType.ACTIVE_SCAN,
+                source="tscan_engine",
+                target=f"{lab_server.base_url}/",
+            )
+            session.add(scan)
+            session.flush()
+            finding = Finding(
+                scan_id=scan.id,
+                rule_id="RULE-CSRF-001",
+                title="Formulaire POST sans jeton anti-CSRF",
+                category="csrf",
+                severity="medium",
+                matched_at=f"{lab_server.base_url}/",
+                status=FindingStatus.PROBABLE,
+                confidence_score=0.60,
+            )
+            session.add(finding)
+            session.commit()
+
+            result = reverify_active_findings(
+                session,
+                scan,
+                _config(lab_server, allowed_tests=frozenset({"recon", "csrf"})),
+                client,
+                observations={},
+                started_at=datetime.now(UTC),
+            )
+
+            assert result["reproduced"] == 0
+            assert result["potential_false_positives"] == 1
+            assert finding.status == FindingStatus.POTENTIAL_FALSE_POSITIVE
+            assert finding.status_history[-1].changed_by == AUTOMATIC_ACTOR
+    finally:
+        client.close()
 
 
 def test_confirmation_bac_login_redirect_not_reproduced(lab_server) -> None:

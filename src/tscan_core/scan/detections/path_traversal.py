@@ -18,6 +18,7 @@ from tscan_core.recon.client import RootResponse
 from tscan_core.scan.config import ScanConfig
 from tscan_core.scan.detections import DetectionResult
 from tscan_core.scan.detections.probe import probe_fetch
+from tscan_core.scan.detections.sentinel import count_abstained, get_calibration, is_noise
 
 # Chemins sondés et charge de traversée bénigne correspondante.
 # Chaque cible (path) reçoit une charge qui remonte au fichier espéré.
@@ -56,6 +57,7 @@ def run(
 
     base = config.target.rstrip("/")
     results: list[DetectionResult] = []
+    calibration, calib_token = get_calibration(config, client, observations, on_event=on_event)
 
     for path, (charge, signatures) in PROBES.items():
         url = f"{base}{path}{charge}"
@@ -68,6 +70,15 @@ def run(
 
         marker = _matching_signature(page.body, signatures)
         if marker is None:
+            continue
+
+        if is_noise(page, calibration, calib_token):
+            count_abstained(
+                observations,
+                CATEGORY,
+                url,
+                "signature présente mais réponse indiscernable de la sentinelle anti soft-404 (page générique 200)",
+            )
             continue
 
         results.append(

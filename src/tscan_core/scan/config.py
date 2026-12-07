@@ -114,6 +114,10 @@ class ScanConfig:
     allowed_tests: frozenset[str] = field(default_factory=lambda: DEFAULT_ALLOWED_TESTS)
     safe_mode: bool = True
     verify_tls: bool = True
+    engagement_id: int | None = None
+    target_id: int | None = None
+    auth_profile: str | None = None
+    auth_profile_id: int | None = None
 
     # Bornes du crawl. `crawl_max_pages` a un défaut de 40 pages : un scan
     # explore un échantillon représentatif des pages du site au lieu de
@@ -176,6 +180,10 @@ class ScanConfig:
                 "crawl_max_pages": self.crawl_max_pages,
                 "crawl_max_depth": self.crawl_max_depth,
                 "crawl_max_duration": self.crawl_max_duration,
+                "engagement_id": self.engagement_id,
+                "target_id": self.target_id,
+                "auth_profile": self.auth_profile,
+                "auth_profile_id": self.auth_profile_id,
             },
             ensure_ascii=False,
         )

@@ -29,6 +29,7 @@ from typing import ClassVar
 from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QColor, QResizeEvent
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QGroupBox,
     QHBoxLayout,
@@ -71,6 +72,7 @@ class FilterState:
     status: str | None = None
     severity: str | None = None
     target: str | None = None
+    priority_review_only: bool = False
 
     def as_dict(self) -> dict:
         """Transforme l'état en arguments nommés pour `list_findings`."""
@@ -79,6 +81,7 @@ class FilterState:
             "status": self.status,
             "severity": self.severity,
             "target": self.target,
+            "priority_review_only": self.priority_review_only,
         }
 
 
@@ -140,6 +143,10 @@ class FilterBar(QWidget):
         self.target_combo.currentIndexChanged.connect(self._on_change)
         filter_row.addWidget(self.target_combo)
 
+        self.priority_review_check = QCheckBox("À revoir en priorité")
+        self.priority_review_check.toggled.connect(self._on_change)
+        filter_row.addWidget(self.priority_review_check)
+
         filter_row.addStretch()
         layout.addLayout(filter_row)
 
@@ -150,6 +157,7 @@ class FilterBar(QWidget):
             status=self.status_combo.currentData(),
             severity=self.severity_combo.currentData(),
             target=self.target_combo.currentData(),
+            priority_review_only=self.priority_review_check.isChecked(),
         )
 
     def set_count(self, shown: int) -> None:
@@ -174,6 +182,7 @@ class FilterBar(QWidget):
         self.status_combo.setCurrentIndex(0)
         self.severity_combo.setCurrentIndex(0)
         self.target_combo.setCurrentIndex(0)
+        self.priority_review_check.setChecked(False)
         self._on_change()
 
     def _on_change(self) -> None:

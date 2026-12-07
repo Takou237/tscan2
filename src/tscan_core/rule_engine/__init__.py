@@ -4,12 +4,48 @@ from tscan_core.rule_engine.loader import (
     load_rules,
     sync_rules_to_db,
 )
-from tscan_core.rule_engine.schema import RuleDefinition
+from tscan_core.rule_engine.packs import (
+    DuplicateRuleIdError,
+    PackError,
+    PackVerificationError,
+    PackVerificationResult,
+    SchemaVersionError,
+    canonical_manifest_payload,
+    compute_file_sha256,
+    generate_pack_manifest,
+    install_pack,
+    load_pack_manifest,
+    load_rule_packs,
+    verify_ed25519,
+    verify_pack,
+)
+from tscan_core.rule_engine.schema import (
+    RULE_SCHEMA_VERSION,
+    RuleDefinition,
+    RulePackEntry,
+    RulePackManifest,
+)
 
 __all__ = [
     "DEFAULT_RULES_DIR",
+    "RULE_SCHEMA_VERSION",
+    "DuplicateRuleIdError",
+    "PackError",
+    "PackVerificationError",
+    "PackVerificationResult",
     "RuleDefinition",
     "RuleLoadError",
+    "RulePackEntry",
+    "RulePackManifest",
+    "SchemaVersionError",
+    "canonical_manifest_payload",
+    "compute_file_sha256",
+    "generate_pack_manifest",
+    "install_pack",
+    "load_pack_manifest",
+    "load_rule_packs",
     "load_rules",
     "sync_rules_to_db",
+    "verify_ed25519",
+    "verify_pack",
 ]

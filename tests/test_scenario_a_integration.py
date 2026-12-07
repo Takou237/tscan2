@@ -162,9 +162,9 @@ def test_correlation_does_not_downgrade_active_scan_findings() -> None:
 
 
 def test_correlation_excludes_active_scan_source_from_updated_count() -> None:
-    """Un résultat du scan actif au statut Probable (non encore confirmé)
-    reste hors périmètre de la corrélation : elle ne concerne que les
-    résultats importés de scanners externes."""
+    """LOT-13 : le scan actif est désormais inclus dans la corrélation
+    multi-sources (sources tracées, bonus plafonné à 0,85), sans jamais être
+    confirmé automatiquement ni modifier un verdict d'analyste."""
     engine = get_engine(":memory:")
     init_db(engine)
 
@@ -178,19 +178,19 @@ def test_correlation_excludes_active_scan_source_from_updated_count() -> None:
         )
         session.add(scan_engine)
         session.flush()
-        session.add(
-            Finding(
-                scan_id=scan_engine.id,
-                title="Résultat du scan Tscan",
-                category="xss",
-                severity="high",
-                status=FindingStatus.PROBABLE,
-            )
+        active_finding = Finding(
+            scan_id=scan_engine.id,
+            title="Résultat du scan Tscan",
+            category="xss",
+            severity="high",
+            status=FindingStatus.PROBABLE,
+            confidence_score=0.70,
         )
+        session.add(active_finding)
         session.commit()
 
         updated = run_correlation(session, target="example.test")
 
-        # Seuls les 2 résultats ZAP importés sont traités, pas le scan actif.
-        assert len(updated) == 2
-        assert all(f.scan.source != "tscan_engine" for f in updated)
+        # Les 2 résultats ZAP importés + le constat actif (traçabilité LOT-13).
+        assert len(updated) == 3
+        assert active_finding.status == FindingStatus.PROBABLE

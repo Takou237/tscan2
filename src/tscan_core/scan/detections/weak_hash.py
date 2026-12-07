@@ -27,7 +27,6 @@ from tscan_core.scan.detections.probe import probe_fetch
 HASH_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("MD5-crypt", re.compile(r"\$1\$(?P<hash>[A-Za-z0-9./]{1,16}\$[A-Za-z0-9./]{22,})")),
     ("APR1-MD5", re.compile(r"\$apr1\$(?P<hash>[A-Za-z0-9./]{1,16}\$[A-Za-z0-9./]{22,})")),
-    ("bcrypt", re.compile(r"\$2[aby]\$(?P<hash>\d{2}\$[A-Za-z0-9./]{53})")),
     ("SHA-crypt", re.compile(r"\{SHA\}(?P<hash>[A-Za-z0-9+/]+=*)")),
     ("MySQL-4.1+", re.compile(r"\*(?P<hash>[A-F0-9]{40})")),
     ("MD5", re.compile(r"(?<![0-9a-fA-F])(?P<hash>[0-9a-fA-F]{32})(?![0-9a-fA-F])")),
@@ -35,16 +34,14 @@ HASH_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 # Mots-clés contextuels indiquant qu'un hash trouvé est bien un hash de
-# mot de passe (et non un hash de contenu, un UUID, etc.).
+# mot de passe (et non un hash de contenu, un UUID, un nonce WordPress, etc.).
 CONTEXT_KEYWORDS = (
     "password",
     "passwd",
     "pwd",
-    "hash",
-    "secret",
-    "token",
     "credential",
-    "admin",
+    "passphrase",
+    "htpasswd",
 )
 
 # Chemins de fichiers qui sont, par eux-mêmes, un fort signal de fichier de

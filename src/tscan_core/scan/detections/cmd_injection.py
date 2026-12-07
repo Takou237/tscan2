@@ -10,6 +10,8 @@ réseau sortant (ES-09).
 
 from __future__ import annotations
 
+import re
+
 from tscan_core.recon.client import RootResponse
 from tscan_core.scan.config import ScanConfig
 from tscan_core.scan.detections import DetectionResult
@@ -19,6 +21,7 @@ from tscan_core.scan.detections.probe import (
     select_probe_urls,
     skip_blocked_url,
 )
+from tscan_core.scan.detections.sentinel import count_abstained, get_calibration, is_noise
 from tscan_core.scan.detections.xss import _with_query
 
 CHARGES = ("; echo TSCAN-OK", "| echo TSCAN-OK", "|| echo TSCAN-OK")
@@ -28,6 +31,17 @@ PROBE_PATHS = ("/", "/cmd", "/exec", "/run", "/api", "/index.php")
 RULE_ID = "RULE-CMD-INJECTION-001"
 SEVERITY = "critical"
 CATEGORY = "cmd-injection"
+
+
+_REFLECTED_ECHO_RE = re.compile(
+    r"echo(?:\s|\+|%20|&#32;|&#x20;)+TSCAN-OK",
+    re.IGNORECASE,
+)
+
+
+def _has_executed_marker(body: str) -> bool:
+    """Vérifie la présence de `TSCAN-OK` hors simple écho de la charge `echo TSCAN-OK`."""
+    return MARKER in _REFLECTED_ECHO_RE.sub("", body)
 
 
 def run(
@@ -46,6 +60,7 @@ def run(
 
     # Échantillon BORNÉ de pages (ES-02) : pas la totalité des pages crawlées.
     probe_urls = select_probe_urls(base, pages, PROBE_PATHS)
+    calibration, calib_token = get_calibration(config, client, observations, on_event=on_event)
 
     blocked_urls: set[str] = set()
     for url in probe_urls:
@@ -62,7 +77,15 @@ def run(
                 blocked_urls.add(url.rstrip("/"))
                 break
 
-            if MARKER in page.body:
+            if _has_executed_marker(page.body):
+                if is_noise(page, calibration, calib_token):
+                    count_abstained(
+                        observations,
+                        CATEGORY,
+                        probe_url,
+                        "marqueur présent mais réponse indiscernable de la sentinelle anti soft-404 (page générique 200)",
+                    )
+                    continue
                 results.append(
                     DetectionResult(
                         rule_id=RULE_ID,

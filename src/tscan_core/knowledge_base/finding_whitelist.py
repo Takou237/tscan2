@@ -1,10 +1,11 @@
-"""Whitelist non destructive des constats (filtrage avant listage et rapport).
+"""Whitelist non destructive des constats (filtrage avant affichage et rapport).
 
 Un scan produit mécaniquement du bruit : constats « info » de très faible
 confiance, divulgations d'horodatages, fuites `X-Powered-By`... Ces constats
 restent en base — le filtrage est **non destructif**, aucune suppression n'est
 jamais écrite (RF-05 / ES-07) — mais ils sont écartés de l'affichage
-(`tscan list`) et de la génération des rapports (`generate_report`), afin que
+(`tscan list`, l'interface desktop) et de la génération des rapports
+(`generate_report`), afin que
 le lecteur voie d'abord ce qui mérite revue.
 
 Les règles vivent dans le fichier versionné `knowledge/finding_whitelist.yaml`,

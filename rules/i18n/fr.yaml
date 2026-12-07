@@ -1,0 +1,446 @@
+RULE-AUTH-REQ-001:
+  description: 'Une requête d''authentification (formulaire de connexion, inscription)
+    a été identifiée sur la cible : la gestion des identifiants mérite une revue d''authentification.
+    Parité OWASP ZAP 10111.'
+  name: Authentication Request Identified
+  recommendation: Vérifier la robustesse du flux d'authentification (verrouillage,
+    facteur supplémentaire, protection anti-brute-force).
+RULE-BAC-001:
+  description: Une ressource sensible (panneau d'administration, listing de répertoire,
+    endpoint interne) est accessible sans authentification ni autorisation, alors
+    qu'elle devrait être protégée.
+  name: Ressource sensible exposée sans contrôle d'accès
+  recommendation: Restreindre l'accès à la ressource par une authentification et une
+    autorisation appropriées, et vérifier qu'aucune information sensible n'a été exposée
+    depuis sa mise en ligne.
+RULE-BASE64-001:
+  description: 'La réponse contient un long bloc au format base64 : des données encodées
+    (jetons, mots de passe, contenu) pourraient être décodées simplement. Parité OWASP
+    ZAP 10094.'
+  name: Base64 Disclosure
+  recommendation: Vérifier que les données sensibles ne sont jamais encodées en base64
+    dans les réponses, et préférer des jetons opaques.
+RULE-BIG-REDIRECT-001:
+  description: Une redirection réponse (3xx) dont l'en-tête Location contient une
+    URI très longue avec chaîne de requête. Des jetons de session, des clés ou d'autres
+    données sensibles peuvent être transférés en clair dans l'URL, s'affichant dans
+    la barre d'adresse, les journaux de proxy et l'en-tête Referer envoyé aux ressources
+    tierces. Parité OWASP ZAP 10043.
+  name: Big Redirect Detected (Potential Sensitive Information Leak)
+  recommendation: Limiter la taille de l'URI transmise dans la redirection (utiliser
+    un identifiant court, un identifiant opaque ou stocker les paramètres en session
+    côté serveur).
+RULE-CACHE-CONTROL-001:
+  description: 'La réponse ne déclare pas de directives Cache-Control restrictives
+    : le contenu peut être mis en cache par le navigateur ou un proxy et relu ultérieurement,
+    ce qui expose des données à caractère personnel ou des jetons. Parité OWASP ZAP
+    10049.'
+  name: Re-examine Cache-control Directives
+  recommendation: 'Positionner des directives Cache-Control adaptées au contenu :
+    no-store sur les pages sensibles, et une stratégie de cache maîtrisée pour les
+    ressources statiques.'
+RULE-CHARSET-001:
+  description: 'Le jeu de caractères déclaré par l''en-tête Content-Type diffère de
+    celui annoncé dans la page (balise meta charset) : un contenu mal interprété peut
+    entraîner un affichage altéré voire une injection. Parité OWASP ZAP 90011.'
+  name: Charset Mismatch
+  recommendation: Déclarer un charset cohérent dans l'en-tête Content-Type et dans
+    la page, idéalement UTF-8, pour éviter les ambiguïtés d'interprétation.
+RULE-CLICKJACKING-001:
+  description: 'La cible ne se protège pas contre l''intégration dans une iframe :
+    aucun en-tête X-Frame-Options ni directive frame-ancestors de Content-Security-
+    Policy. Un site tiers peut alors superposer des éléments trompeurs et amener un
+    visiteur à déclencher des actions à son insu (clickjacking).'
+  name: Cible intégrable dans une iframe (clickjacking possible)
+  recommendation: 'Ajouter l''en-tête X-Frame-Options: DENY (ou SAMEORIGIN selon l''usage),
+    ou plus robuste, une politique Content-Security-Policy incluant frame-ancestors
+    (ex: frame-ancestors ''self'').'
+RULE-CMD-INJECTION-001:
+  description: Une charge de test bénigne (`; echo TSCAN-OK`) envoyée dans un paramètre
+    provoque l'exécution d'un sous-shell côté serveur et le marqueur est reflété dans
+    la réponse. Un attaquant pourrait exécuter n'importe quelle commande du système.
+  name: Injection de commande OS potentielle
+  recommendation: Ne jamais concaténer des entrées utilisateur dans des commandes
+    shell ; utiliser les API de la plateforme sans passer par un interpréteur et valider/normaliser
+    strictement les entrées.
+RULE-COOKIE-001:
+  description: 'Un ou plusieurs cookies envoyés par la cible ne portent pas tous les
+    drapeaux de sécurité : HttpOnly (invisible au JavaScript), Secure (transmission
+    uniquement en HTTPS) ou SameSite (contrainte d''envoi cross-site). En leur absence,
+    le cookie de session devient une cible plus facile pour le vol via XSS, l''interception
+    réseau ou le détournement CSRF.'
+  name: Cookie de session sans drapeaux de sécurité complets
+  recommendation: Positionner sur chaque cookie de session les attributs HttpOnly,
+    Secure et SameSite (au moins Lax), et, si le site est en HTTPS uniquement, le
+    préfixe __Host- quand possible.
+RULE-CORS-001:
+  description: 'L''en-tête Access-Control-Allow-Origin autorise toutes les origines
+    (valeur « * ») ou reflète l''origine envoyée en la combinant avec les credentials
+    : un site malveillant peut alors lire les réponses de ressources authentifiées
+    de la cible (exfiltration de données via le navigateur de la victime).'
+  name: Politique CORS permissive
+  recommendation: Restreindre Access-Control-Allow-Origin à une liste explicite de
+    domaines de confiance, sans jamais associer « * » aux credentials.
+RULE-CROSS-DOMAIN-001:
+  description: 'La réponse expose une configuration CORS permissive (origine sauvage
+    ou reflétée) : un domaine tiers pourrait lire le contenu de la réponse, y compris
+    des données personnelles. Parité OWASP ZAP 10098.'
+  name: Cross-Domain Misconfiguration
+  recommendation: Restreindre CORS à une liste blanche d'origines fiables, ne jamais
+    utiliser de joker avec des identifiants, et valider les origines côté serveur.
+RULE-CSP-NO-FALLBACK-001:
+  description: 'La politique Content-Security-Policy ne définit pas au moins une directive
+    sans fallback (form-action, base-uri, frame-ancestors...). Ces directives ne reportent
+    pas vers default-src : les omettre revient à tout autoriser pour leur catégorie.
+    C''est l''alerte ZAP 10055.'
+  name: 'CSP: Failure to Define Directive with No Fallback'
+  recommendation: Ajouter explicitement les directives sans fallback (form-action,
+    base-uri, frame-ancestors...) à la politique CSP.
+RULE-CSP-NOTSET-001:
+  description: 'L''en-tête HTTP Content-Security-Policy (CSP) n''est pas défini dans
+    la réponse. Sans politique CSP, le navigateur n''est pas instruit sur les sources
+    de contenu autorisées : les attaques XSS et d''injection de données sont moins
+    bien atténuées. C''est l''alerte ZAP 10038.'
+  name: Content Security Policy (CSP) Header Not Set
+  recommendation: Configurer l'en-tête Content-Security-Policy avec une politique
+    restrictive (default-src 'self', directives de ressource explicites) sur le serveur
+    ou le reverse proxy.
+RULE-CSP-UNSAFE-INLINE-SCRIPT-001:
+  description: 'La directive script-src de la Content-Security-Policy inclut ''unsafe-inline''
+    : les scripts en ligne sont autorisés, ce qui affaiblit la protection de base
+    contre XSS. C''est l''alerte ZAP 10055.'
+  name: 'CSP: script-src unsafe-inline'
+  recommendation: Retirer unsafe-inline de script-src et utiliser une politique de
+    nonce ou de hash pour les scripts en ligne légitimes.
+RULE-CSP-UNSAFE-INLINE-STYLE-001:
+  description: 'La directive style-src de la Content-Security-Policy inclut ''unsafe-inline''
+    : les styles en ligne sont autorisés, ce qui peut servir de vecteur à des attaques
+    de type claquage de contenu. C''est l''alerte ZAP 10055.'
+  name: 'CSP: style-src unsafe-inline'
+  recommendation: Retirer unsafe-inline de style-src et privilégier des feuilles de
+    style chargées en externe.
+RULE-CSP-WILDCARD-001:
+  description: La politique Content-Security-Policy contient des directives de source
+    avec une source sauvage '*' (ou des directives de source non définies). Cela équivaut
+    à autoriser n'importe quelle source pour la catégorie concernée, ce qui affaiblit
+    sensiblement la protection. C'est l'alerte ZAP 10055.
+  name: 'CSP: Wildcard Directive'
+  recommendation: Restreindre les directives de source à des origines concrètes (self,
+    domaines explicitement de confiance) au lieu du wildcard '*'. Ajouter une directive
+    default-src restrictive.
+RULE-CSRF-001:
+  description: Un formulaire déclenchant une action sensible (modification de compte,
+    transaction...) ne comporte pas de jeton anti-CSRF, ce qui peut permettre à un
+    site tiers malveillant de déclencher cette action à l'insu de l'utilisateur authentifié.
+  name: Absence de protection CSRF sur un formulaire sensible
+  recommendation: Ajouter un jeton anti-CSRF unique par session (ou par requête) à
+    tout formulaire déclenchant une action sensible, et le vérifier côté serveur avant
+    d'exécuter l'action.
+RULE-CT-MISSING-001:
+  description: 'La réponse ne déclare aucun en-tête Content-Type : le navigateur doit
+    deviner le type MIME du contenu (MIME sniffing), ce qui peut aboutir à une interprétation
+    erronée et à l''exécution de contenu inattendu. Parité OWASP ZAP 10096.'
+  name: Content-Type Header Missing
+  recommendation: 'Définir un en-tête Content-Type correct et l''associer à X-Content-Type-Options:
+    nosniff sur chaque réponse.'
+RULE-HASH-001:
+  description: 'La réponse contient des chaînes au format de hachages MD5 (32 caractères
+    hexadécimaux) : un mot de passe ou un jeton haché pourrait être exposé. Parité
+    OWASP ZAP 10097.'
+  name: Hash Disclosure
+  recommendation: 'Vérifier la source des valeurs hachées : ne jamais exposer de mots
+    de passe hachés sans sel côté client, et migrer vers des algorithmes résistants.'
+RULE-HDR-INJECTION-001:
+  description: Un paramètre d'URL est réfléchi dans un en-tête de réponse personnalisé
+    sans filtrage des caractères de contrôle (CRLF). Un attaquant pourrait injecter
+    des en-têtes arbitraires (Set-Cookie, cache, authentification) via les paramètres
+    d'URL.
+  name: Injection de headers HTTP potentielle (CRLF)
+  recommendation: Filtrer les caractères de contrôle (CR/LF) dans les entrées utilisateur,
+    ne jamais les placer dans la zone des en-têtes de réponse et encoder correctement
+    les valeurs reflétées.
+RULE-HSTS-NOTSET-001:
+  description: L'en-tête Strict-Transport-Security (HSTS) est absent de la réponse
+    du serveur. Le navigateur n'est pas invité à basculer les échanges en HTTPS ni
+    à avertir l'utilisateur en cas de certificat invalide. Les échanges peuvent être
+    interceptés par une attaque de type « Man-in-the-Middle ». Parité OWASP ZAP 10035.
+  name: Strict-Transport-Security Header Not Set
+  recommendation: Ajouter l'en-tête Strict-Transport-Security avec une valeur « max-age
+    » suffisamment longue (au moins 6 mois) et envisager l'ajout du paramètre « includeSubDomains
+    ».
+RULE-INFO-ALERT-001:
+  description: 'Règle fourre-tout de la catégorie `other` (parité OWASP ZAP 10111
+    et 10112, et toute alerte importée non rattachable à une famille de menace du
+    MVP). Deux origines possibles, toutes deux assumées : les avis passifs d''observation
+    des scanners externes (« Authentication Request Identified », « Session Management
+    Response Identified » — des constats sans menace propre, volontairement classés
+    en `other` par les parseurs d''import), et le rattachement incertain d''une alerte
+    exotique pour laquelle aucun mot-clé connu n''a correspondu (`importers/common.py`
+    : rattacher parce que certain, ou marquer `other`, jamais deviner).
+
+    C''est l''unique règle de la catégorie `other` : tout constat importé de cette
+    catégorie est scoré avec elle, mots-clés présents dans son titre ou pas (le moteur
+    de scoring résout la règle par catégorie ; la liste de mots-clés ne sert qu''à
+    départager le jour où la catégorie porterait plusieurs règles).'
+  name: Avis d'observation importé sans famille de menace
+  recommendation: 'Ne constitue en soi ni une vulnérabilité ni une confirmation :
+    traiter l''avis comme une piste d''analyse. Les avis ZAP 10111/10112 alimentent
+    une revue du flux d''authentification et de la gestion de session ; une alerte
+    exotique non rattachable se documente puis se classe « Faux positif » (tscan correct)
+    ou se rattache à une règle dédiée si une famille s''impose à la lecture.'
+RULE-LISTING-001:
+  description: 'Le serveur web retourne l''index d''un répertoire (page « Index of
+    ») au lieu de refuser l''accès : la structure interne des fichiers et leurs noms
+    deviennent publics, ce qui prépare d''autres attaques (fichiers de sauvegarde,
+    fichiers d''installation laissés sur place).'
+  name: Listing de répertoire exposé
+  recommendation: Désactiver l'indexation automatique des répertoires côté serveur
+    web et livrer une page d'index explicite ou un refus 403 pour les dossiers.
+RULE-MISCONFIG-001:
+  description: Un en-tête de sécurité HTTP recommandé (Content-Security-Policy, X-Frame-Options,
+    Strict-Transport-Security...) est absent de la réponse du serveur. Ce n'est pas
+    une vulnérabilité exploitable en soi, mais une faiblesse de configuration qui
+    facilite d'autres attaques (Clickjacking, injection de contenu...).
+  name: En-tête de sécurité HTTP manquant
+  recommendation: Ajouter l'en-tête HTTP manquant sur le serveur ou le reverse proxy
+    concerné, avec une valeur adaptée au contexte de l'application (par exemple une
+    politique Content-Security-Policy restrictive plutôt que permissive).
+RULE-MODERN-APP-001:
+  description: 'La page utilise des API JavaScript modernes (ES6+, fetch, WebSockets,
+    localStorage, Service Workers, framework JavaScript) : la surface d''attaque côté
+    client diffère d''un site classique et mérite une analyse ciblée (DOM XSS, attaques
+    de chaîne d''approvisionnement). Parité OWASP ZAP 10101.'
+  name: Modern Web Application
+  recommendation: 'Inclure la partie client (SPA, Web API) dans le périmètre d''analyse
+    dédiée : DOM XSS, dépendances JavaScript, Surface d''attaque des API.'
+RULE-OPEN-REDIRECT-001:
+  description: La cible redirige vers un hôte externe en suivant une valeur contrôlée
+    dans un paramètre d'URL (en-tête `Location` reflété). Une redirection ouverte
+    peut être détournée pour du phishing ou contourner des validations d'origine.
+  name: Redirection ouverte potentielle
+  recommendation: Ne jamais rediriger vers une URL externe fournie par l'utilisateur
+    ; utiliser une liste blanche d'hôtes/fichiers de redirection et éviter de refléter
+    directement la valeur de l'utilisateur dans un `Location`.
+RULE-PATH-TRAVERSAL-001:
+  description: 'Une charge de traversée (`../`) envoyée dans un paramètre de chemin
+    a permis de lire un contenu hors du répertoire servi : la réponse porte une signature
+    de fichier système/application. Un attaquant pourrait lire d''autres fichiers
+    à la demande.'
+  name: Traversée de répertoire potentielle (LFI / path traversal)
+  recommendation: Valider et normaliser les chemins de fichiers côté serveur (résoudre
+    les `..`, interdire les chemins absolus), placer les fichiers sensibles hors de
+    la racine web et servir via une abstraction de stockage sécurisée.
+RULE-PERMISSIONS-NOTSET-001:
+  description: 'L''en-tête Permissions-Policy n''est pas défini : les fonctionnalités
+    navigateur (microphone, caméra, géolocalisation, notifications...) ne sont pas
+    restreintes par défaut pour les cadres de tiers. Parité OWASP ZAP 10063.'
+  name: Permissions Policy Header Not Set
+  recommendation: Définir une politique Permissions-Policy restrictive limitant l'accès
+    aux fonctionnalités sensibles pour les origines non fiables.
+RULE-RETRIEVED-CACHE-001:
+  description: 'La réponse porte la marque d''une mise en cache côté serveur ou CDN
+    (Age, CF-Cache-Status, X-Cache, Via) : du contenu potentiellement sensible peut
+    avoir été servi depuis un cache intermédiaire. Parité OWASP ZAP.'
+  name: Retrieved from Cache
+  recommendation: Vérifier que le contenu sensible n'est pas mis en cache, et purger
+    le cache en cas de fuite effectivement constatée.
+RULE-SENSITIVE-FILES-001:
+  description: Un fichier qui ne devrait jamais être accessible publiquement (fichier
+    de configuration, sauvegarde, archive, dump de base) est servi par le serveur
+    web (statut 200) avec un contenu caractéristique.
+  name: Fichier sensible exposé
+  recommendation: Retirer ces fichiers du document root, configurer le serveur web
+    pour les refuser, et vérifier qu'aucune copie de sauvegarde ne traîne dans les
+    dossiers servis.
+RULE-SENSITIVE-URL-001:
+  description: 'Des paramètres d''URL portant des informations sensibles (email, jeton,
+    mot de passe...) ont été observés : ces valeurs peuvent transiter en clair dans
+    les journaux côté serveur et dans l''en-tête Referer. Parité OWASP ZAP 10024.'
+  name: Information Disclosure - Sensitive Information in URL
+  recommendation: 'Ne jamais placer de données sensibles dans l''URL : utiliser le
+    corps de la requête (POST) et des identifiants opaques.'
+RULE-SERVER-HEADER-001:
+  description: L'en-tête HTTP Server révèle le nom et souvent la version du serveur
+    web (Apache/2.4.53, nginx/1.24...). Cette information aide l'attaquant à choisir
+    son exploitation. Parité OWASP ZAP 10026.
+  name: Server Header Information Leak
+  recommendation: Supprimer ou normaliser l'en-tête Server en périphérie (reverse
+    proxy, WAF).
+RULE-SESSION-MGMT-001:
+  description: 'Une réponse identifie un jeton de gestion de session (cookie de session,
+    identifiant JSESSIONID/PHPSESSID...) : la protection de la session doit être revue
+    (HttpOnly, Secure, SameSite). Parité OWASP ZAP 10112.'
+  name: Session Management Response Identified
+  recommendation: 'Vérifier que les jetons de session sont protégés par défaut : drapeaux
+    HttpOnly et Secure, attribute SameSite, rotation à l''authentification.'
+RULE-SOURCE-001:
+  description: 'La réponse expose des fragments de code source (PHP, Java, Python,
+    SGBD) : le code applicatif ne devrait jamais être renvoyé au client. Parité OWASP
+    ZAP 10099.'
+  name: Source Code Disclosure
+  recommendation: "Interdire le retour de code source au client (configuration du\
+    \ serveur,\n  listage, fichiers d'erreur) et restreindre l'accès aux répertoires\
+    \ de code."
+RULE-SQLI-001:
+  description: 'Une charge de test bénigne (crochet + commentaire SQL) envoyée dans
+    un paramètre provoque une erreur SQL qui remonte dans la réponse : la requête
+    transcrit le paramètre sans requête préparée. Une exploitation réelle pourrait
+    altérer ou exfiltrer des données.'
+  name: Injection SQL potentielle (erreurs de base de données exposées)
+  recommendation: Remplacer la concaténation de requêtes par des requêtes préparées
+    / paramétrées, et ne jamais exposer les messages d'erreur internes aux visiteurs.
+RULE-SRI-001:
+  description: Des balises <script> ou <link> servies par un domaine tiers ne portent
+    pas l'attribut 'integrity' (SRI). En cas de compromission du serveur tiers, un
+    contenu malveillant pourrait être chargé sans que le navigateur ne s'en aperçoive.
+    C'est l'alerte ZAP 90003.
+  name: Sub Resource Integrity Attribute Missing
+  recommendation: Ajouter l'attribut integrity (SRI) avec le hash correct sur toute
+    ressource tierce chargée dans les pages.
+RULE-SSRF-001:
+  description: 'Un paramètre accepte une URL pointant vers la boucle locale (127.0.0.1)
+    et le serveur la traite : la réponse porte des marqueurs internes. Un attaquant
+    pourrait interroger des services internes, lire des secrets ou atteindre des interfaces
+    d''administration non exposées.'
+  name: Server-Side Request Forgery potentiel (SSRF)
+  recommendation: Restreindre les destinations de requêtes côté serveur (liste blanche
+    de domaines), interdire les adresses privées/loopback/métadonnées cloud et traiter
+    les réponses reçues comme non fiables.
+RULE-SSTI-001:
+  description: 'Une charge de test bénigne (`{7*7}`) envoyée dans un paramètre est
+    évaluée côté serveur et le résultat (49) est retranscrit dans la réponse : le
+    moteur de template traite le paramètre comme du code, permettant l''exécution
+    de code arbitraire.'
+  name: Injection de template serveur potentielle (SSTI)
+  recommendation: Ne jamais utiliser un moteur de template sur des entrées utilisateur
+    non échappées ; séparer la logique du contenu 100% statique et désactiver l'évaluation
+    d'expressions dans les templates non fiables.
+RULE-SUSPICOMM-001:
+  description: Le code HTML des réponses contient des commentaires suspicieux (TODO,
+    FIXME, HACK, BUG, XXX) qui peuvent révéler des fonctionnalités inachevées, des
+    failles connues ou des points d'entrée internes. Parité OWASP ZAP 10027.
+  name: Information Disclosure - Suspicious Comments
+  recommendation: Retirer les commentaires de développement du code servi, ou les
+    documenter explicitement quand ils sont volontaires.
+RULE-TABNABBING-001:
+  description: 'Un lien ouvre une nouvelle page (target="_blank") sans rel="noopener
+    noreferrer" : la page de destination peut accéder à la fenêtre d''origine via
+    window.opener et la réécrire (phishing). Parité OWASP ZAP 10070.'
+  name: Reverse Tabnabbing
+  recommendation: Ajouter rel="noopener noreferrer" à tout lien ouvrant un nouvel
+    onglet ou définir les valeurs par défaut du framework utilisé.
+RULE-TIMESTAMP-001:
+  description: Des horodatages Unix (10 chiffres) ont été observés dans les réponses.
+    Ils peuvent révéler des dates de génération ou de version, utiles à un attaquant
+    pour dater des événements internes (fuite d'information). C'est l'alerte ZAP 10096.
+  name: Timestamp Disclosure - Unix
+  recommendation: Réduire les informations de génération dans les réponses (versions,
+    commentaires, dates) qui ne sont pas nécessaires au fonctionnement.
+RULE-TLS-WEAK-001:
+  description: 'La configuration TLS de la cible présente un affaiblissement observé
+    lors de la sonde de reconnaissance : certificat auto-signé, certificat expiré
+    ou pas encore valide, ou protocole TLS 1.0/1.1 déprécié. La confiance du visiteur
+    et l''intégrité des échanges en sont affaiblies.'
+  name: Configuration TLS faible
+  recommendation: Remplacer le certificat par un certificat validement émis (ex. Let's
+    Encrypt), le renouveler avant expiration, et n'accepter que TLS 1.2 ou 1.3.
+RULE-VULNCOMP-001:
+  description: Une version de bibliothèque ou de composant logiciel détectée sur la
+    cible correspond à une version affectée par une ou plusieurs vulnérabilités publiées
+    (CVE). Le risque réel dépend de l'usage concret du composant vulnérable dans l'application,
+    que ce rattachement seul ne permet pas de déterminer.
+  name: Composant logiciel avec vulnérabilité connue
+  recommendation: Mettre à jour le composant vers une version corrigée. Si la mise
+    à jour n'est pas immédiatement possible, évaluer les mesures de contournement
+    documentées par l'éditeur ou par la CVE concernée.
+RULE-WAF-001:
+  description: 'Un pare-feu applicatif (WAF) filtre les requêtes vers la cible : une
+    sonde portant une charge de test de forme « agressive » est rejetée (statut 412,
+    403/429 avec signature), ou des en-têtes/corps caractéristiques d''un WAF ou d''un
+    CDN de protection sont présents. Ce n''est pas une vulnérabilité en soi, mais
+    un signal de contexte : les résultats « rien trouvé » des autres détections doivent
+    être lus avec précaution, car la sonde a pu être jetée avant d''atteindre l''application.'
+  name: Pare-feu applicatif (WAF) détecté
+  recommendation: 'Ce signal informe l''analyste : relire les négatifs des autres
+    détections comme potentiellement « filtrés ». Pour tester plus profond, adapter
+    le rythme des requêtes et l''encodage des charges, et confirmer manuellement les
+    constats possibles.'
+RULE-WEAK-AUTH-001:
+  description: 'La ressource utilise le schéma d''authentification HTTP Basic : les
+    identifiants transitent en clair (simple base64) et peuvent être capturés. Parité
+    OWASP ZAP 10045.'
+  name: Weak Authentication Method
+  recommendation: Remplacer Basic par une authentification forte et chiffrée (formulaire
+    sur HTTPS, jeton), et ne jamais exposer Basic hors d'un tunnel TLS.
+RULE-WEAK-HASH-001:
+  description: Un hachage de mot de passe utilisant un algorithme faible (MD5, SHA1,
+    crypt legacy, MySQL 4.1+) est présent dans une réponse publique. Un attaquant
+    pourrait casser ce hachage hors-ligne pour récupérer le mot de passe en clair.
+  name: Hachage faible / legacy de mot de passe exposé
+  recommendation: Migrer vers des algorithmes de hachage de mot de passe modernes
+    et salés (argon2, bcrypt, PBKDF2) et ne jamais exposer les fichiers de configuration
+    contenant des secrets.
+RULE-XASPNET-001:
+  description: 'L''en-tête X-AspNet-Version révèle la version précise d''ASP.NET utilisée
+    par l''application : l''attaquant peut cibler des vulnérabilités connues de cette
+    version. Parité OWASP ZAP 10061.'
+  name: X-AspNet-Version Response Header
+  recommendation: Supprimer l'en-tête X-AspNet-Version des réponses (web.config, modules
+    IIS).
+RULE-XCHROME-001:
+  description: 'L''en-tête X-ChromeLogger-Data transporte des données de journalisation
+    PHP (variables, traces SQL) vers la console Chrome : une fuite d''informations
+    techniques en production. Parité OWASP ZAP 10052.'
+  name: X-ChromeLogger-Data Header Information Leak
+  recommendation: Désactiver l'extension ChromeLogger en production et retirer l'en-tête
+    des réponses.
+RULE-XCTO-NOTSET-001:
+  description: L'en-tête X-Content-Type-Options est absent de la réponse du serveur.
+    Sans lui, le navigateur peut interpréter le type MIME d'une ressource de façon
+    erronée (MIME sniffing) et exécuter du contenu inattendu. Parité OWASP ZAP 10038.
+  name: X-Content-Type-Options Header Missing
+  recommendation: Ajouter l'en-tête X-Content-Type-Options avec la valeur « nosniff
+    » pour désactiver l'interprétation heuristique du type MIME par le navigateur.
+RULE-XDEBUG-001:
+  description: 'L''en-tête X-Debug-Token (Symfony) expose un identifiant de profil
+    de performance : il indique que le paquet de débogage est actif en production
+    et peut exposer la profiler. Parité OWASP ZAP 10056.'
+  name: X-Debug-Token Information Leak
+  recommendation: Désactiver le profiler/debug de l'application en production et retirer
+    l'en-tête X-Debug-Token.
+RULE-XDOMAIN-JS-001:
+  description: La page inclut un ou plusieurs fichiers JavaScript servis par un domaine
+    tiers. Ces dépendances peuvent exécuter du code dans le contexte de la page cible
+    ; leur compromission affecterait la cible. C'est l'alerte ZAP 10017.
+  name: Cross-Domain JavaScript Source File Inclusion
+  recommendation: Charger les scripts uniquement depuis des sources de confiance,
+    et de préférence auto-hébergées ou vérifiées (SRI).
+RULE-XFO-NOTSET-001:
+  description: 'L''en-tête X-Frame-Options n''est pas défini : la page peut être embarquée
+    dans une frame d''un site tiers (clickjacking). Parité OWASP ZAP 10020.'
+  name: X-Frame-Options Header Not Set
+  recommendation: 'Définir X-Frame-Options: DENY (ou SAMEORIGIN), ou préférer la directive
+    CSP frame-ancestors pour les navigateurs modernes.'
+RULE-XPOWEREDBY-001:
+  description: 'L''en-tête X-Powered-By révèle la technologie derrière le serveur
+    ou l''application web (nom et version : PHP/7.4, Express.js, etc.). Ces informations
+    aident un attaquant à cibler des vulnérabilités spécifiques à cette version. Parité
+    OWASP ZAP 10021/10037.'
+  name: Server Leaks Information via "X-Powered-By" HTTP Response Header Field(s)
+  recommendation: Supprimer l'en-tête X-Powered-By, ou l'obfusquer pour ne pas divulguer
+    la version exacte des technologies utilisées.
+RULE-XSS-001:
+  description: Une entrée utilisateur est réfléchie dans la réponse HTTP sans neutralisation
+    suffisante, permettant potentiellement l'exécution de code JavaScript arbitraire
+    dans le navigateur d'une victime.
+  name: Cross-Site Scripting réfléchi
+  recommendation: Neutraliser (encoder) toute donnée utilisateur avant de l'insérer
+    dans une réponse HTML, et mettre en place une politique Content-Security-Policy
+    restrictive en défense en profondeur.
+RULE-XSS-ATTR-001:
+  description: 'Un paramètre de requête contrôlable par l''utilisateur est reflété
+    dans un attribut HTML de la réponse : une valeur malveillante pourrait échapper
+    l''attribut et injecter du balisage (XSS potentiel). Parité OWASP ZAP 10031.'
+  name: User Controllable HTML Element Attribute (Potential XSS)
+  recommendation: Échapper systématiquement les valeurs insérées dans les attributs
+    HTML (entités) et valider coté serveur le type attendu.

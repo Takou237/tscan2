@@ -12,6 +12,76 @@ Version courante : **0.1.0** — première version complète du MVP.
 
 ## [Unreleased]
 
+### Ajouté — Lots Phase A de la feuille de route (03/12/2026)
+
+- **LOT-08 — CI GitHub Actions** : workflow `.github/workflows/ci.yml` (matrice Windows/Ubuntu × Python 3.11/3.12/3.13, `ruff`, `pytest` en mode `QT_QPA_PLATFORM=offscreen`, `pip-audit`, `build`, artefacts et badge dans `README.md`).
+- **LOT-01 — Export PDF** : nouveau module `src/tscan_core/reporting/render_pdf.py` (rendu autonome via `PySide6.QtGui.QPdfWriter`, page de garde, table des matières, résumé, détail, annexe méthodologique, sans ressource réseau externe), intégré dans `tscan report --format pdf` et `ReportDialog`/`report_task` de la GUI (`tests/test_report_pdf.py`).
+- **LOT-02 — Export SARIF 2.1.0** : nouveau module `src/tscan_core/reporting/sarif.py` (`build_sarif` / `render_sarif`, un `run` par cible, mapping gravité/statut, encodage URI, règles YAML dans `tool.driver.rules`), intégré dans `tscan report --format sarif` et la GUI (`tests/test_report_sarif.py`).
+- **LOT-03 — Diff de scans** : empreinte SHA-256 versionnée sur `Finding` (`fingerprint`, `fingerprint_version`, migration additive + index dans `db.py`), module lecture seule `src/tscan_core/history/diff.py`, commandes `tscan diff` et `tscan db reindex-fingerprints`, section d'évolution dans les rapports, vue `DiffDialog` dans la GUI (`tests/test_diff.py`, `tests/test_gui_diff_stats.py`).
+- **LOT-05 — Statistiques de faux positifs par règle** : agrégation en lecture seule dans `src/tscan_core/history/stats.py` (`compute_fp_stats`, intervalle de Wilson optionnel, sans dilution par les constats non revus ni modification de score), commande `tscan stats`, vue `StatsDialog` dans la GUI et annexe statistique dans les rapports HTML/Markdown (`tests/test_stats.py`, `tests/test_gui_diff_stats.py`).
+- **LOT-06 — Preuves enrichies (HAR 1.2 & captures optionnelles)** : module `src/tscan_core/evidence/` (`build_har`, `export_finding_evidence`, `prune_evidence`, `capture_screenshot` opt-in via `[capture]` Playwright avec dégradation gracieuse), masquage des en-têtes/paramètres sensibles (`[REDACTED]`), manifeste `manifest.json`, commandes `tscan evidence export|prune`, mention de politique dans les rapports (`tests/test_evidence_export.py`).
+- **LOT-04 — EPSS et KEV dans l'évaluation du risque** : table `epss_entries`, client `src/tscan_core/knowledge_base/epss_client.py` (garde-fous ES-11), cache avec sentinelle et TTL 24 h, `compute_risk_score` distinct de `confidence_score`, commande `tscan update-epss`, enrichissement `lookup-cve` et rapports HTML/Markdown/SARIF hors-ligne (`tests/test_epss.py`).
+- **LOT-07 — Sentinelle anti soft-404 étendue** : contrôle négatif étendu à `ssti.py`, `cmd_injection.py` et `path_traversal.py` avec trace dans `observations["anti_fp"]` et rattachement aux règles dans `_FAMILY_RULE_IDS` (`tests/test_sentinel_extended.py`).
+- **LOT-09 — Packs de règles versionnés et signés** : manifeste `rules/manifest.yaml`, schéma `RULE_SCHEMA_VERSION = "1.0"`, module `src/tscan_core/rule_engine/packs.py` (SHA-256, vérification Ed25519 RFC 8032 sans dépendance externe, détection de doublons), commandes `tscan rules list|verify|install` (`tests/test_rule_packs.py`).
+- **LOT-11 — Cibles, périmètres et engagements** : tables `targets`, `engagements`, `scope_rules` et `Scan.engagement_id` / `Scan.target_id`, module `src/tscan_core/scan/scope.py` (`ScopePolicy`, normalisation punycode/IDN, contrôle avant requête et après redirection dans `recon/client.py`, audit dans `recon_json`), commandes `tscan target add|list|show|remove`, `tscan engagement add|list|show|remove` et `tscan scan --engagement` (`tests/test_scope.py`).
+- **LOT-10 — Scan authentifié** : table `auth_profiles` et `Scan.auth_profile_id`, module `src/tscan_core/scan/auth.py` (`AuthSessionManager` pour `form`, `basic`, `bearer`, `cookie`, `headers`, résolution `env:`/`keyring:` sans secret en clair en base, renouvellement automatique sur expiration, masquage dans `RequestHistory`), intégration `ScanConfig`/`orchestrator.py`, commandes `tscan auth add|list|test|remove` et `tscan scan --auth`, sélecteur dans `ScanDialog` (`tests/test_auth_scan.py`).
+- **LOT-13 — Corrélation des résultats du scan actif** : colonne `Finding.corroborated_sources_json`, fusion par empreinte (`fingerprint`) ou catégorie + emplacement dans `correlation/matcher.py`, mise à jour idempotente des constats `tscan_engine` éligibles (bonus plafonné à 0,85, jamais `confirmed`, priorité explicite des sources) dans `correlation/service.py`, exposition dans les rapports (`tests/test_correlation_active.py`).
+- **LOT-16 — Scoring de risque v2 et SLA** : module `src/tscan_core/risk/model.py` (`RISK_MODEL_VERSION = "2.0"`, `compute_risk_v2`, `compute_sla_status` avec états `ok`/`at_risk`/`breached`/`closed`), séparation stricte entre `confidence_score` et `risk_score` (0-100, `risk_band`, `risk_factors`), intégration dans `reporting` et `tscan show` (`tests/test_risk_v2.py`).
+- **LOT-14 — Corroboration inversée** : `CorroborationStatus` (`reproduced`, `not_reproduced`, `contradicted`, `error`, `skipped`), indicateur `review_priority` et historique `corroboration_history_json` sur `Finding` (migration additive dans `db.py`), `targeted_reobserve_detail` dans `importers/reobserve_service.py` (seule une contradiction 404/410 pose `potential_false_positive`), filtre `--priority-review` dans la CLI, case « À revoir en priorité » dans la GUI et distinction dans les rapports (`tests/test_corroboration_inverted.py`).
+- **LOT-12 — Planification et notifications** : modèles `Schedule`, `NotificationRule` et `NotificationDelivery`, module `src/tscan_core/notifications/` (canaux `webhook`, `slack`, `teams`, `smtp` avec références de secrets, file locale, déduplication et repli exponentiel), planificateur `src/tscan_core/scan/scheduler.py` (verrou par cible, alerte sur nouveautés via diff LOT-03, mode démon), commandes `tscan schedule` et `tscan notify` (`tests/test_schedule_notifications.py`).
+- **LOT-15 — Importeurs supplémentaires** : parseurs XML sécurisés sans XXE (`xml_safe.py`, `burp.py`, `acunetix.py`), `sarif_import.py`, `defectdojo.py` (fichier + API optionnelle), détection automatique `--format auto` (`detect_import_format` dans `importers/service.py`) (`tests/test_importers_extra.py`).
+- **LOT-17 — Internationalisation FR/EN** : module `src/tscan_core/i18n.py` (gettext, `t()`, pseudo-locale, formatage date/nombre, `TscanQtTranslator`), catalogues de règles `rules/i18n/fr.yaml` et `en.yaml`, option `--lang` en CLI et rapports localisés (`tests/test_i18n.py`).
+- **Correctifs moteur & rapports** : correction `UnboundLocalError` dans `ssrf.py` et exclusion des statuts `false_positive` / `potential_false_positive` des compteurs de gravité dans `reporting/__init__.py::_counters`.
+- **Dépendances (ES-12)** : mise à jour de `brotli`, `certifi`, `filelock`, `msgpack`, `pillow`, `setuptools`, `soupsieve` (`pip-audit` propre) et plancher `brotli>=1.2.1` dans `pyproject.toml`.
+- **Correctif re-vérification (`confirmation.py`)** : `open_redirect` re-vérifié sans suivi de redirections externes (`follow_redirects=False`) et ajout des familles passives dans `_CODE_RUNNERS` (`tests/test_s11_scenarios.py` rétabli au vert).
+
+### Ajouté — Règle « other » pour les avis d'observation importés (29/10/2026)
+
+Les avis passifs ZAP 10111/10112 (« Authentication Request Identified »,
+« Session Management Response Identified »), rattachés à la catégorie `other`
+a l'import, n'avaient aucune règle : le scoring leur appliquait le score de
+base prudent 0,30 plus la pénalité `other` (−0,15), soit 0,15 — sous le seuil
+du passage automatique en `Probable` (0,55) — et le constat restait bloqué en
+`unvalidated` à chaque corrélation.
+
+- **Nouvelle règle `rules/info_alerts.yaml`** (`RULE-INFO-ALERT-001`,
+  catégorie `other`) : seule règle de la catégorie, score de base **0,75**
+  dimensionné pour franchir le seuil malgré la pénalité pré-filtre de −0,15
+  (score final 0,60 ≥ 0,55) → le constat importé passe automatiquement en
+  `Probable` à la corrélation suivante. L'avis reste une trace d'observation
+  (pas une vulnérabilité) : recommandation orientée revue d'authentification.- **Portée étendue en règle générique (1.1.0)** : `RULE-INFO-ALERT-001`
+  est désormais la règle fourre-tout de la catégorie `other` — tout constat
+  importé non rattachable à une famille de menace (avis ZAP 10111/10112 ou
+  alerte exotique d'un scanner) est scoré avec elle (le moteur résout la
+  règle par catégorie ; les mots-clés ne servent qu'à départager le jour où
+  la catégorie porterait plusieurs règles). Vérifié : une alerte entièrement
+  nouvelle en `other` reçoit 0,60 → `Probable`.
+- **Comptes ajustés** : 55 règles ; `tests/test_rule_engine.py`
+  (3 assertions + catégories attendues), README, `docs/architecture.md`,
+  `docs/guide_utilisateur.md`.
+- **Périmètre** : les autres causes de `unvalidated` constatées au diagnostic
+  (base_score des règles de parité ZAP sous 0,55…) sont inchangées et
+  traitées séparément.
+
+### Corrigé — Pré-filtrage : la catégorie `information_disclosure` est reconnue (29/10/2026)
+
+`correlation/prefilter.py` ne reconnaissait que les six familles du MVP :
+tout constat importé en catégories « information_disclosure » était pénalisé
+(−0,10) bien que 17 règles YAML portent cette catégorie et que les parseurs
+d'import produisent celle-ci. Oubli de mise à jour du pré-filtrage quand les
+familles complémentaires sont arrivées.
+
+- **Effet mesuré** sur la base réelle : les constats importés ZAP de cette
+  catégorie n'ont plus la pénalité (#13 : 0,30 → 0,40 ; #15 : 0,40 → 0,50 ;
+  #22 : 0,30 → 0,50) — ils restent sous le seuil 0,55 en raison du
+  `base_score` des règles elles-mêmes (0,40/0,50) : reste à recalibrer.
+- Tests pré-filtrage inchangés ( aucun test n'utilisait cette catégorie
+  comme pénalisée) ; suite complète verte, ruff propre.
+
+
+**Tests** : suite complète verte ; simulation du scoring sur les 2 constats
+reaux de la base (catégorie `other`) → 0,60 `Probable`.
+
 ### Corrigé — Réduction du bruit de détection (14/10/2026)
 
 Audit du bruit du scan actif : sur une cible saine, 15 constats étaient tous des
@@ -44,7 +114,7 @@ Version complète du MVP : import multi-formats, corrélation, scan actif,
 scoring explicable, ré-observation anti-faux-positifs, reporting et application
 desktop, avec exécutable Windows et installeur.
 
-**État vérifié au 02/10/2026** : 348 tests pytest verts (3 min 52 s), `ruff`
+**État vérifié au 14/10/2026** : 387 tests pytest verts, `ruff`
 propre sur `src/` et `tests/`, 54 règles YAML, 31 modules de détection.
 
 ### Ajouté — Socle (semaines 3 à 6)
@@ -59,7 +129,7 @@ propre sur `src/` et `tests/`, 54 règles YAML, 31 modules de détection.
 
 ### Ajouté — Détection (semaines 7 à 11)
 
-- Scan actif : reconnaissance, crawl borné, TLS, 27 familles de détection non
+- Scan actif : reconnaissance, crawl borné, TLS, 31 familles de détection non
   destructives, historique des requêtes temps réel (`72c6f70`).
 - Import multi-formats : Nuclei, ZAP, Nessus, OpenVAS.
 - Corroboration avec OWASP ZAP : règles passives aux titres ZAP exacts.
@@ -152,6 +222,21 @@ vulnérabilité, retrait d'un import inutilisé dans `widgets.py`) :
 
 - Cahier des charges, guide utilisateur (installation, CLI, GUI, UC1→UC5,
   hors-ligne, FAQ) (`79d9fed`).
+- **Manuel d'utilisation complet réécrit** (`docs/manuel_utilisation.md` + PDF
+  `docs/manuel_utilisation.pdf`, 37 pages) : partie 0 (cadre d'utilisation,
+  autorisation ES-01, installation), partie I (application desktop, pas à pas par
+  dialogue), partie II (ligne de commande, 11 commandes, scripts, codes de sortie) et
+  10 annexes (raccourcis, statuts/scores, types de test, emplacements de données,
+  référence des messages, dépannage, glossaire, **limites connues**, captures à
+  réaliser, checklist de recette). Libellés et comportements vérifiés **sur le code**
+  (CLI exécutée, dialogues GUI lus), pas recopiés de l'ancienne version.
+- `docs/guide_utilisateur.md` devient le **guide développeur** (environnement,
+  structure du dépôt, écriture d'une règle YAML, tests, lint, audit ES-12,
+  construction PyInstaller/Inno Setup, publication) : plus de doublon avec le
+  manuel d'utilisation.
+- `scripts/manuel_to_pdf.py` : les encadrés Markdown (`> …`) sont désormais rendus
+  en **encadrés colorés** dans le PDF (Qt n'interprète pas les citations Markdown) ;
+  les emplacements de captures d'écran sont distingués des avertissements.
 - Architecture réalisée : 5 écarts assumés et justifiés (`77b7951`).
 - Checklist projet tenue à jour par jalon.
 - **Guide de test manuel de l'interface** (parcours UC1→UC5, résultats attendus,
@@ -159,14 +244,13 @@ vulnérabilité, retrait d'un import inutilisé dans `widgets.py`) :
 - Rapport de stage en Markdown et en **LaTeX** (compilable pdfLaTeX/Overleaf) :
   `docs/rapport_de_stage.md`, `docs/rapport_de_stage.tex` (`2bce492`).
 - Chiffres et états réels harmonisés entre README, checklist, architecture et
-  rapport (348 tests, 54 règles, empaquetage produit le 28/09/2026).
+  rapport (387 tests, 54 règles, 31 modules de détection, empaquetage produit le
+  28/09/2026).
 
 ### Reste à faire
 
-- Exécution des tests manuels GUI UC1→UC5 sur poste avec affichage (procédure
-  rédigée, recette à réaliser).
-- Recette d'installation de `tscan-0.1.0-setup.exe` sur une machine « propre ».
-- Vérification du fonctionnement hors-ligne (RNF-14/15) sur poste.
+- Automatisation des tests GUI UC1→UC5 (la procédure manuelle existe et a été exécutée,
+  mais reste manuelle faute de test GUI de bout en bout).
 
 ---
 

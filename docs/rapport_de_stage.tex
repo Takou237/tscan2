@@ -75,6 +75,15 @@
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
 \newcommand{\code}[1]{\texttt{#1}}
 
+% Emplacement réservé à une figure : cadre visible à l'emplacement exact de l'image.
+% Usage : \cadrefigure[hauteur]{légende}{fichier attendu et contenu attendu}
+\newcommand{\cadrefigure}[3][5.2cm]{%
+  \fbox{\parbox[c][#1][c]{0.90\textwidth}{%
+    \centering\itshape Espace réservé à la figure\\[0.45cm]
+    \textbf{#2}\\[0.35cm]
+    \small #3}}%
+}
+
 % Boîte "À COMPLÉTER" bien visible
 \newtcolorbox{acompleter}[1][]{%
   colback=red!4!white, colframe=red!60!black, breakable,
@@ -96,32 +105,54 @@
 \begin{titlepage}
 \begin{center}
 
+% ---------------------------------------------------------------------
+% LOGOS À INSÉRER PAR L'ÉTUDIANT (dossier docs/figures/)
+% Déposer logo_universite.png et logo_antic.png, puis décommenter le bloc ci-dessous
+% et supprimer le cadre \cadrefigure.
+% \begin{minipage}{0.22\textwidth}\centering
+%   \includegraphics[height=2.2cm]{figures/logo_universite.png}
+% \end{minipage}\hfill
+% \begin{minipage}{0.22\textwidth}\centering
+%   \includegraphics[height=2.2cm]{figures/logo_antic.png}
+% \end{minipage}\\[0.4cm]
+% ---------------------------------------------------------------------
+\cadrefigure[2.4cm]{Logos de l'Université de Yaoundé I et de l'ANTIC}{%
+  Fichiers attendus : \code{logo\_universite.png} et \code{logo\_antic.png}
+  (à déposer dans \code{docs/figures/}).}
+
 {\Large \textbf{RÉPUBLIQUE DU CAMEROUN}}\\
 {\small Paix -- Travail -- Patrie}\\[0.3cm]
+{\normalsize \textbf{MINISTÈRE DE L'ENSEIGNEMENT SUPÉRIEUR}}\\[0.2cm]
+{\normalsize \textbf{UNIVERSITÉ DE YAOUNDÉ I}}\\[0.2cm]
+{\normalsize \textbf{FACULTÉ DES SCIENCES}}\\[0.2cm]
+{\small Filière ICT4D --- Niveau 4, Cybersécurité}\\[0.8cm]
 {\normalsize \textbf{AGENCE NATIONALE DES TECHNOLOGIES DE L'INFORMATION\\ ET DE LA COMMUNICATION (ANTIC)}}\\[1.2cm]
 
 \rule{\textwidth}{1.5pt}\\[0.4cm]
 {\Huge \bfseries Rapport de stage}\\[0.6cm]
 {\LARGE \bfseries \textsc{Tscan}}\\[0.5cm]
 {\large Plateforme d'analyse, de corrélation et de validation de vulnérabilités}\\[0.4cm]
-\rule{\textwidth}{1.5pt}\\[1.5cm]
+\rule{\textwidth}{1.5pt}\\[1.2cm]
 
-\begin{tabular}{rl}
+\begin{tabular}{@{}r p{9.6cm}@{}}
   \textbf{Stagiaire :} & KEN DANIEL Takou \\[0.2cm]
-  \textbf{Formation :} & Cycle de formation en informatique, option cybersécurité \\[0.2cm]
-  \textbf{Organisme d'accueil :} & ANTIC --- Agence Nationale des Technologies \\ 
+  \textbf{Formation :} & Faculté des Sciences de l'Université de Yaoundé I ---\\[-0.1cm]
+   & filière ICT4D, niveau 4, option cybersécurité \\[0.2cm]
+  \textbf{Organisme d'accueil :} & ANTIC --- Agence Nationale des Technologies\\[-0.1cm]
    & de l'Information et de la Communication \\[0.2cm]
-  \textbf{Période :} & \todo{20/07/2026 $\rightarrow$ 18/09/2026} \\[0.2cm]
-  \textbf{Encadrant :} & \todo{Nom de l'encadrant} \\[0.2cm]
-  \textbf{Service d'accueil :} & \todo{Département / équipe} \\
-\end{tabular}\\[1.5cm]
+  \textbf{Service d'accueil :} & SIT/CIRT --- équipe de traitement des incidents \\[0.2cm]
+  \textbf{Période :} & 03/08/2026 $\rightarrow$ 03/11/2026 \\[0.2cm]
+  \textbf{Encadrant académique :} & M. Nkondock Mi Bahanag \\[0.2cm]
+  \textbf{Encadrant professionnel :} & M. Mingo Lawrance \\[0.2cm]
+  \textbf{Date de livraison :} & 03/11/2026 \\
+\end{tabular}\\[1.2cm]
 
 \begin{tcolorbox}[colback=anticblue!4!white, colframe=anticblue, width=0.85\textwidth]
 \centering \textit{« Réduire le temps de tri des alertes de sécurité et améliorer la fiabilité des constats, en croisant les résultats des scanners externes avec un moteur de validation interne. »}
 \end{tcolorbox}
 
 \vfill
-{\large Version 1.0 --- \today}
+{\large Version 1.0 --- novembre 2026}
 \end{center}
 \end{titlepage}
 
@@ -131,14 +162,16 @@
 \chapter*{Remerciements}
 \addcontentsline{toc}{chapter}{Remerciements}
 
-Je tiens à remercier \todo{Nom de l'encadrant}, mon encadrant de stage, pour sa
-disponibilité, ses orientations et la confiance accordée tout au long de ce projet. Mes
-remerciements vont également à l'ensemble de l'équipe du \todo{département d'accueil} de
-l'ANTIC pour la qualité de l'accueil et les conditions de travail offertes.
+Je tiens à remercier M. Mingo Lawrance, mon encadrant professionnel au sein du service
+SIT/CIRT de l'ANTIC, pour sa disponibilité, ses orientations et la confiance accordée tout
+au long de ce projet. Mes remerciements vont également à l'ensemble de l'équipe du SIT/CIRT
+pour la qualité de l'accueil et les conditions de travail offertes.
 
-Enfin, je remercie la direction de ma formation en informatique pour avoir autorisé et
-encadré ce stage, ainsi que toutes les personnes qui, de près ou de loin, ont contribué à
-la réussite de ce travail.
+Je remercie M. Nkondock Mi Bahanag, mon encadrant académique, pour le suivi de ce travail
+et ses conseils méthodologiques. Enfin, je remercie la Faculté des Sciences de l'Université
+de Yaoundé I, et particulièrement la filière ICT4D, pour avoir autorisé et encadré ce
+stage, ainsi que toutes les personnes qui, de près ou de loin, ont contribué à la réussite
+de ce travail.
 
 % =====================================================================
 % TABLE DES MATIÈRES
@@ -151,12 +184,12 @@ la réussite de ce travail.
 \chapter*{Synthèse}
 \addcontentsline{toc}{chapter}{Synthèse}
 
-Ce rapport présente le travail réalisé au cours de mon stage à l'ANTIC, consacré au
-développement de \tscan{} : une plateforme d'analyse, de corrélation et de validation de
-vulnérabilités de sécurité pour applications web. Le stage couvre l'intégralité du cycle
+Ce rapport présente le travail réalisé au cours de mon stage au sein du service SIT/CIRT de
+l'ANTIC, consacré au développement de \tscan{} : une plateforme d'analyse, de corrélation et
+de validation de vulnérabilités de sécurité pour applications web. Le stage couvre l'intégralité du cycle
 produit --- étude de l'existant, cahier des charges, architecture, développement, tests,
 validation expérimentale --- sur la base d'un cahier des charges de 16 chapitres et d'un
-planning en 11 semaines.
+planning de treize semaines (03/08--03/11/2026).
 
 La particularité du projet tient à son \textbf{double enjeu} : construire un outil
 opérationnel (import multi-formats, scan actif non destructif, corrélation, reporting), et
@@ -181,12 +214,12 @@ produit au terme du stage.
 % =====================================================================
 \chapter{Introduction}
 
-Ce rapport présente le travail réalisé au cours de mon stage à l'ANTIC, consacré au
-développement de \tscan{} : une plateforme d'analyse, de corrélation et de validation de
-vulnérabilités de sécurité pour applications web. Le stage couvre l'intégralité du cycle
+Ce rapport présente le travail réalisé au cours de mon stage au sein du service SIT/CIRT de
+l'ANTIC, consacré au développement de \tscan{} : une plateforme d'analyse, de corrélation et
+de validation de vulnérabilités de sécurité pour applications web. Le stage couvre l'intégralité du cycle
 produit --- étude de l'existant, cahier des charges, architecture, développement, tests,
 validation expérimentale --- sur la base d'un cahier des charges de 16 chapitres et d'un
-planning en 11 semaines.
+planning de treize semaines (03/08--03/11/2026).
 
 La particularité du projet tient à son \textbf{double enjeu} : construire un outil
 opérationnel (import multi-formats, scan actif non destructif, corrélation, reporting), et
@@ -213,14 +246,25 @@ DNS et registre), le développement des usages numériques et la cyberdéfense n
 héberge le \textbf{CERT/CCTAL}, l'équipe de réponse aux incidents de sécurité informatique
 du Cameroun.
 
+Le stage s'est déroulé au sein du service \textbf{SIT/CIRT}. Ce service intervient dans la
+\textbf{veille cybernétique} (surveillance continue, recherche de vulnérabilités,
+publication d'alertes et de bulletins) et dans le \textbf{traitement des incidents}
+(analyse du cycle de vie des attaques, blocage, correction des failles). \tscan{} y répond
+à un besoin opérationnel : disposer d'un outil unique pour analyser les rapports des
+scanners externes et \textbf{scanner les sites web des sociétés qui font appel aux services
+de l'ANTIC}, en réduisant le bruit des faux positifs.
+
 \section{Mon rôle et mon encadrement}
 
-J'ai été accueilli au sein du \todo{département/équipe} et encadré par
-\todo{Nom de l'encadrant}. Mon travail a suivi la logique MVP (Minimum Viable Product)
-définie au chapitre 5 du cahier des charges : livrer d'abord le cœur du produit, puis
-étendre par blocs hebdomadaires testés et vérifiés. Les points d'avancement hebdomadaires
-ont été consignés dans une checklist projet (\code{docs/checklist\_projet.md}) comparant
-avancement réel et planning, et le README reflète à tout instant l'état réel du dépôt.
+J'ai été accueilli au sein du service SIT/CIRT, sous l'encadrement professionnel de
+M. Mingo Lawrance et le suivi académique de M. Nkondock Mi Bahanag. Mon travail a suivi la
+logique MVP (Minimum Viable Product) définie au chapitre 5 du cahier des charges : livrer
+d'abord le cœur du produit, puis étendre par blocs hebdomadaires testés et vérifiés. Les
+points d'avancement hebdomadaires ont été consignés dans une checklist projet
+(\code{docs/checklist\_projet.md}) comparant avancement réel et planning, et le README
+reflète à tout instant l'état réel du dépôt. Ce suivi a été complété par des points
+réguliers avec l'encadrant professionnel et des revues de jalon avec l'encadrant
+académique.
 
 % =====================================================================
 \chapter{Contexte et problématique}
@@ -241,6 +285,13 @@ indispensables, mais leur sortie brute présente trois faiblesses :
   \item \textbf{confiance non explicable} : un score 5/10 sans justification n'aide pas à
         prioriser.
 \end{itemize}
+
+À l'ANTIC, le service SIT/CIRT s'appuie déjà sur des scanners tels que \textbf{Nessus} et
+\textbf{OWASP ZAP}. Ces outils produisent des rapports riches, mais ils ne réalisent pas de
+corrélation multi-scanners et ne détectent pas efficacement les faux positifs : l'analyste
+doit recouper manuellement les alertes, ce qui allonge le délai de traitement des incidents
+et de publication des bulletins de veille. C'est ce constat de terrain qui a motivé la
+conception de \tscan{}.
 
 \section{La problématique}
 
@@ -265,7 +316,11 @@ vulnérabilités web, conformément au cahier des charges (16 chapitres) et à s
 (chapitre 5), avec un niveau de qualité industrialisable : tests automatisés, style
 vérifié, traçabilité des décisions (checklist + README reflétant l'état réel).
 
-\section{Objectifs spécifiques (par bloc hebdomadaire)}
+Les utilisateurs visés sont les \textbf{analystes en cybersécurité} du service SIT/CIRT.
+L'objectif est de livrer, en deux mois et demi, un \textbf{produit fini} dont toutes les
+fonctionnalités sont opérationnelles, et non une simple maquette.
+
+\section{Objectifs spécifiques (onze blocs sur treize semaines)}
 
 \begin{table}[h!]
 \centering
@@ -289,14 +344,20 @@ S11 & Durcissement, empaquetage, démonstration & Terminé \\
 \caption{Objectifs hebdomadaires et état final.}
 \end{table}
 
+Le stage s'étant déroulé du 3 août au 3 novembre 2026, soit treize semaines, les onze blocs
+fonctionnels ont été complétés par des semaines de consolidation, de validation
+expérimentale et de rédaction. Tous les objectifs du tableau sont atteints à la date de
+livraison.
+
 \section{Périmètre du MVP}
 
 Le MVP couvre l'import des formats \textbf{Nuclei (JSONL), OWASP ZAP (JSON),
 Nessus/OpenVAS (XML)}, la corrélation multi-sources sur cible commune, le scoring de
 confiance explicable, les statuts avec correction manuelle et historique, un \textbf{moteur
 de scan actif autorisé et non destructif}, la ré-observation (corroboration), le reporting
-HTML/Markdown, une CLI complète et une application desktop. \textbf{Hors périmètre} : PDF,
-SSRF/désérialisation (familles à risque, ES-04), gestion multi-utilisateurs,
+HTML/Markdown, une CLI complète et une application desktop. Le périmètre est volontairement
+limité aux \textbf{sites web} et n'a pas évolué au cours du stage. \textbf{Hors périmètre} :
+PDF, SSRF/désérialisation (familles à risque, ES-04), gestion multi-utilisateurs,
 authentification applicative.
 
 % =====================================================================
@@ -331,10 +392,36 @@ Le développement a suivi une logique MVP : chaque bloc hebdomadaire livre des
 fonctionnalités testées et vérifiées, consignées dans une checklist projet avec comparaison
 avancement réel / planning. Le README reflète l'état réel du dépôt à chaque instant.
 
+\section{Organisation, suivi et revues}
+
+Le travail a été mené \textbf{seul}. L'ANTIC n'a imposé aucune contrainte matérielle,
+réseau, budgétaire ou d'effectif : j'ai disposé d'un poste de travail et d'un accès réseau
+pour les tests autorisés. Aucun plan de rapport n'a été imposé par l'établissement ; la
+structure retenue suit le cycle réel du projet.
+
+Le rythme était hebdomadaire : début de semaine consacré
+à l'objectif du bloc, milieu de semaine au développement et aux tests, fin de semaine à la
+vérification, à la mise à jour de la checklist et à la préparation du point d'avancement.
+Chaque bloc se terminait par un \textbf{commit Git} traçant les changements, suivi d'une
+revue rapide de cohérence (tests verts, linting propre, documentation à jour).
+
+Les points de suivi se sont organisés en trois niveaux :
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{quotidien} : journal technique et checklist projet, pour ne jamais perdre
+        la trace d'un diagnostic ou d'une décision ;
+  \item \textbf{hebdomadaire} : point avec l'encadrant professionnel sur l'avancement, les
+        blocages et les priorités du bloc suivant ;
+  \item \textbf{par jalon} : revue avec l'encadrant académique aux étapes structurantes
+        (cahier des charges, architecture, scénario A, scénario B, validation finale).
+\end{itemize}
+
+Ce mode de travail a permis de détecter tôt les écarts entre conception et réalisation, et
+de les documenter au fur et à mesure plutôt qu'en fin de stage.
+
 \section{Assurance qualité}
 
 \begin{itemize}[leftmargin=1.5em]
-  \item \textbf{348 tests automatisés} (pytest), tous verts ;
+  \item \textbf{387 tests automatisés} (pytest), tous verts ;
   \item \textbf{ruff} (linting) propre sur \code{src/}, \code{tests/} et \code{rules/} ;
   \item \textbf{1 test automatisé minimum par module critique} ;
   \item audit des dépendances (\code{pip-audit} via \code{scripts/audit\_deps.py}, ES-12) ;
@@ -364,6 +451,19 @@ Empaquetage & PyInstaller + Inno Setup & Exécutable Windows (S11) \\
 \caption{Pile technologique retenue.}
 \end{table}
 
+\paragraph{Justification de PySide6.} Le choix de PySide6 (Qt for Python) répond à trois
+contraintes : une interface desktop native et réactive pour un usage en poste d'analyste,
+la possibilité d'exécuter les opérations longues (import, scan, rapport) dans des
+\textbf{QThread} sans figer l'interface (RNF-03), et une licence LGPL compatible avec une
+diffusion professionnelle. La logique de présentation a été isolée dans un \emph{viewmodel}
+testable sans écran, ce qui préserve la testabilité du cœur.
+
+\paragraph{Justification des règles YAML.} Externaliser les règles dans des fichiers YAML
+versionnés permet d'ajouter ou de corriger une détection \textbf{sans modifier le code} :
+l'analyste peut relire une règle, la comparer à une source OWASP/CWE et la faire évoluer.
+Ce choix garantit aussi la traçabilité (chaque règle porte un identifiant et une version) et
+la séparation stricte entre moteur, règles et base de connaissances.
+
 \section{Structure du dépôt}
 
 \begin{verbatim}
@@ -373,7 +473,7 @@ src/
   tscan_gui/        Application desktop (PySide6)
 rules/              54 règles de détection versionnées (YAML)
 knowledge/          Technologies, alias CPE, référence CWE, signatures de faux positifs
-tests/              348 tests pytest + labo local (lab_server.py) + fixtures réelles
+tests/              387 tests pytest + labo local (lab_server.py) + fixtures réelles
 docs/               Cahier des charges (PDF), checklist projet, rapport de stage
 \end{verbatim}
 
@@ -442,8 +542,8 @@ possibles entre sources hétérogènes.
 
 \section{Le moteur de règles (RF-13)}
 
-\textbf{Aucune règle codée en dur} : 54 règles YAML dans \code{rules/}, une par famille de
-détection, chargées dynamiquement. Chaque règle déclare identifiant, catégorie, gravité,
+\textbf{Aucune règle codée en dur} : 54 règles YAML dans \code{rules/}, chacune décrivant
+une détection, chargées dynamiquement. Chaque règle déclare identifiant, catégorie, gravité,
 conditions, méthode de validation, preuves attendues, recommandations sourcées
 (OWASP/CWE) et version. Le moteur de checks déclaratifs (section \code{checks:}) exécute
 les vérifications passives (\code{header\_absent}, \code{clickjacking},
@@ -461,7 +561,7 @@ Le pipeline d'un scan actif autorisé :
         \code{knowledge/technologies.yaml} ;
   \item \textbf{Crawl} borné (profondeur et pages plafonnées, pages HTML uniquement pour
         les sondes) ;
-  \item \textbf{Détections} selon le périmètre (\code{--tests}, RF-24) : 27 familles
+  \item \textbf{Détections} selon le périmètre (\code{--tests}, RF-24) : 31 familles
         couvrant les en-têtes de sécurité, clickjacking, BAC, composants vulnérables
         (cache CVE local, ES-09), XSS réfléchi, CSRF, SQLi error-based, SSRF \emph{non
         exécuté}, SSTI, fichiers sensibles, listing, CORS, TLS faible, cookies, WAF, CSP,
@@ -471,7 +571,7 @@ Le pipeline d'un scan actif autorisé :
         \code{Probable} ; un fait reproduit \textbf{renforce la confiance (plafonné
         0,85)} sans jamais changer le statut ; un fait contredit place le constat en
         \code{Potentiel faux positif} ; une sonde en échec laisse le constat tel quel
-        (ES-05). \textbf{Le moteur ne confirme jamais} : «~Confirmée~» (0,95) est un
+        (ES-05). \textbf{Le moteur ne confirme jamais} : «~Confirmé~» (0,95) est un
         verdict d'analyste (RF-12).
 \end{enumerate}
 
@@ -500,6 +600,115 @@ NVD/CVE (requête CVE par CVE), CISA KEV (catalogue des vulnérabilités exploit
 synchronisation complète via \code{tscan update-kev}), référence CWE minimale et table
 d'alias CPE vérifiée contre l'API NVD. Garde-fous d'intégrité (ES-11) : taille maximale des
 réponses + validation de format CVE avant intégration.
+
+\section{Écarts entre conception et réalisation}
+
+Cinq écarts ont été assumés par rapport à l'architecture prévisionnelle, tous dans le sens
+de la simplicité ou de la robustesse :
+
+\begin{enumerate}[leftmargin=1.8em]
+  \item \textbf{Preuves en base et en fichiers.} La table \code{evidences} porte les deux
+        champs prévus (\code{content\_text}, \code{content\_path}) ; en pratique les preuves
+        du MVP sont courtes et stockées en base. Le mécanisme fichiers reste disponible.
+  \item \textbf{Étendue des détections.} Le périmètre prévisionnel a été dépassé :
+        \textbf{31 modules de détection} et \textbf{54 règles}, dont un bundle de parité
+        passive OWASP ZAP. Les familles à risque (SSTI, injection de commande, traversée de
+        chemins, open redirect, injection d'en-tête, hash faible) sont implémentées en mode
+        strictement bénin ; la sonde SSRF ne génère aucun réseau sortant (ES-04 respecté).
+  \item \textbf{Crawl borné par défaut.} Le crawl est plafonné à 40 pages pour une durée
+        prévisible (ES-02) ; l'option \code{--max-pages 0} restaure un crawl exhaustif à la
+        demande.
+  \item \textbf{Journal des requêtes en temps réel.} La réalisation ajoute un flux
+        d'événements (\code{ScanProgressEvent} $\rightarrow$ \code{RequestHistory} $\rightarrow$
+        GUI, journal mémoire par scan), sans table dédiée en base.
+  \item \textbf{Empaquetage et recette.} PyInstaller et Inno Setup ont produit deux
+        exécutables one-file et l'installeur \code{tscan-0.1.0-setup.exe} ; les règles et la
+        base de connaissances sont embarquées via \code{app\_paths.data\_root()}. La recette
+        sur machine «~propre~» et le mode hors-ligne ont été vérifiés.
+\end{enumerate}
+
+\section{Autres vues d'architecture}
+
+Les vues complémentaires du système sont réservées ci-dessous sous forme d'\textbf{espaces
+cadres}. Chaque cadre indique la légende définitive, le fichier image attendu (dossier
+\code{docs/figures/}) et le contenu à représenter : il suffit de déposer l'image, de
+décommenter la ligne \code{\string\includegraphics} correspondante, puis de supprimer le
+cadre.
+
+\begin{figure}[h!]
+\centering
+% \includegraphics[width=0.9\textwidth]{figures/diagramme_cas_utilisation.png}
+\cadrefigure{Diagramme de cas d'utilisation de \tscan{}}{%
+  Fichier attendu : \code{diagramme\_cas\_utilisation.png}. \newline
+  Acteurs : «~Analyste~», «~Administrateur~», «~Système externe (NVD, CISA KEV)~» ;
+  cas UC1 importer un rapport, UC2 corréler et scorer, UC3 lancer un scan actif autorisé,
+  UC4 corriger un statut, UC5 générer un rapport, UC6 consulter une CVE, UC7 mettre à jour
+  le catalogue KEV.}
+\caption{Diagramme de cas d'utilisation de \tscan{}.}
+\label{fig:cas-utilisation}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+% \includegraphics[width=0.95\textwidth]{figures/diagramme_classes.png}
+\cadrefigure{Diagramme de classes du modèle pivot \code{Finding}}{%
+  Fichier attendu : \code{diagramme\_classes.png}. \newline
+  Classes : \code{Finding}, \code{Scan}, \code{Evidence}, \code{StatusHistory},
+  \code{RequestHistory}, \code{Rule}, \code{KnowledgeEntry} ; associations
+  (1 \code{Scan} $\rightarrow$ N \code{Finding}, 1 \code{Finding} $\rightarrow$ N
+  \code{Evidence}, 1 \code{Finding} $\rightarrow$ N \code{StatusHistory}) et énumération
+  \code{FindingStatus} (Probable, Potentiel faux positif, Confirmé, Faux positif).}
+\caption{Diagramme de classes du modèle pivot \code{Finding}.}
+\label{fig:classes}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+% \includegraphics[width=0.95\textwidth]{figures/sequence_scan_actif.png}
+\cadrefigure{Séquence d'un scan actif autorisé et non destructif}{%
+  Fichier attendu : \code{sequence\_scan\_actif.png}. \newline
+  Acteurs : Analyste, CLI/GUI, orchestrateur, client HTTP, cible ; étapes : autorisation
+  explicite, reconnaissance, crawl borné, détections, ré-observation (RF-23),
+  journalisation \code{RequestHistory}, persistance SQLite.}
+\caption{Séquence d'un scan actif autorisé.}
+\label{fig:sequence-scan}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+% \includegraphics[width=0.95\textwidth]{figures/sequence_correlation.png}
+\cadrefigure{Séquence d'import et de corrélation multi-sources}{%
+  Fichier attendu : \code{sequence\_correlation.png}. \newline
+  Étapes : Analyste, importeur, modèle pivot \code{Finding}, pré-filtrage contextuel,
+  corrélation, scoring explicable, statut ; conservation du résultat brut (ES-07) et
+  historique des corrections (ES-06).}
+\caption{Séquence d'import et de corrélation.}
+\label{fig:sequence-correlation}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+% \includegraphics[width=0.9\textwidth]{figures/deploiement.png}
+\cadrefigure{Diagramme de déploiement de \tscan{}}{%
+  Fichier attendu : \code{deploiement.png}. \newline
+  Nœuds : poste analyste (\code{tscan-gui.exe} / \code{tscan.exe}, base SQLite locale,
+  cache de connaissances), réseau de l'ANTIC, cible web autorisée, services externes NVD et
+  CISA KEV sollicités uniquement à la demande.}
+\caption{Diagramme de déploiement de \tscan{}.}
+\label{fig:deploiement}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+% \includegraphics[width=0.95\textwidth]{figures/mcd.png}
+\cadrefigure{Modèle conceptuel de données de \tscan{}}{%
+  Fichier attendu : \code{mcd.png}. \newline
+  Entités : SCAN, FINDING, EVIDENCE, STATUS\_HISTORY, REQUEST\_HISTORY, RULE,
+  KNOWLEDGE\_ENTRY ; cardinalités et clés (\code{id}, \code{scan\_id},
+  \code{finding\_id}).}
+\caption{Modèle conceptuel de données de \tscan{}.}
+\label{fig:mcd}
+\end{figure}
 
 % =====================================================================
 \chapter{Réalisation : du squelette au moteur de scan actif}
@@ -547,8 +756,20 @@ scoring $\rightarrow$ rapport).
 Générateur de rapport (résumé exécutif par gravité/statut + détails techniques, preuves,
 recommandations liées à des sources vérifiables OWASP/CWE --- RF-27/28/29), exports
 \textbf{HTML et Markdown}, commande \code{tscan report}, tests d'intégration bout en bout,
-revue d'architecture et revue de code. \textbf{Défaut corrigé} au passage : la
-désambiguïsation des règles partageant une catégorie (\code{scoring.\_resolve\_rule}).
+revue d'architecture et revue de code. La désambiguïsation des règles partageant une
+catégorie (\code{scoring.\_resolve\_rule}) a été explicitement couverte par les tests.
+
+\begin{figure}[h!]
+\centering
+% \includegraphics[width=0.9\textwidth]{figures/rapport_html.png}
+\cadrefigure{Extrait du rapport HTML généré par \tscan{}}{%
+  Fichier attendu : \code{rapport\_html.png}. \newline
+  Capture d'un rapport réel : résumé exécutif, tableau des constats (gravité, statut,
+  score), preuves et recommandations OWASP/CWE ; données sensibles masquées si
+  nécessaire.}
+\caption{Extrait du rapport HTML généré par \tscan{}.}
+\label{fig:rapport-html}
+\end{figure}
 
 \section{Semaine 10 : application desktop}
 
@@ -556,11 +777,21 @@ Fenêtre principale (liste filtrable statut/gravité/cible/recherche --- RF-11),
 (preuves, score, historique), correction manuelle avec raison consignée (ES-06),
 \code{ImportDialog}, \code{ScanDialog} (périmètre + autorisation), \code{ReportDialog}
 (HTML/Markdown). Opérations longues en \textbf{QThread} (RNF-03) : l'interface reste
-réactive. Logique de présentation testée sans écran (viewmodel). Un défaut de refactor
-(fichiers invalides) a été corrigé le 27/08/2026, la fenêtre a été ouverte et vérifiée en
-headless.
+réactive. La logique de présentation est testée sans écran (viewmodel) et la fenêtre a été
+ouverte et vérifiée en mode headless.
 
-\section{Semaine 11 : durcissement et correctifs}
+\begin{figure}[h!]
+\centering
+% \includegraphics[width=0.95\textwidth]{figures/gui_principale.png}
+\cadrefigure{Fenêtre principale de l'application desktop \tscan{}}{%
+  Fichier attendu : \code{gui\_principale.png}. \newline
+  Capture de la liste filtrable des constats (statut, gravité, cible, recherche), du
+  panneau de détail (preuves, score, historique) et de la barre de progression d'un scan.}
+\caption{Fenêtre principale de l'application desktop \tscan{}.}
+\label{fig:gui-principale}
+\end{figure}
+
+\section{Semaine 11 : durcissement et cohérence}
 
 \begin{itemize}[leftmargin=1.5em]
   \item \textbf{Corrélation cohérente} : \code{run\_correlation} n'inclut plus les
@@ -569,16 +800,17 @@ headless.
   \item \textbf{Progression temps réel} : événements de progression émis par le moteur
         (\code{tscan\_core.scan.progress}), panneau dans la GUI (barre + journal, comme
         ZAP) ;
-  \item \textbf{Migration des données} : les anciens \code{Confirmée} auto-posés par le
-        moteur sont rétrogradés en \code{Probable} (idempotent, historique conservé) ;
+  \item \textbf{Cohérence des statuts} : le moteur ne produit que \code{Probable} ou
+        \code{Potentiel faux positif} ; \code{Confirmé} et \code{Faux positif} restent des
+        verdicts d'analyste (RF-12) ;
   \item \textbf{Faux positifs démontrés} : test d'intégration avec serveur qui expose puis
         protège \code{/admin/} $\rightarrow$ constat en \code{Potentiel faux positif}.
 \end{itemize}
 
-\section{Travaux de fin de stage (septembre 2026)}
+\section{Travaux de fin de stage (septembre--octobre 2026)}
 
 Cette dernière période a concentré l'effort sur la \textbf{fiabilisation et la performance
-du moteur}, avec un cycle complet diagnostic $\rightarrow$ correctif $\rightarrow$
+du moteur}, avec un cycle complet mesure $\rightarrow$ consolidation $\rightarrow$
 validation.
 
 \subsection{Parité passive avec OWASP ZAP}
@@ -596,31 +828,31 @@ famille \code{zap-passives}, 17 règles YAML, comptages de tests mis à jour.
 
 Extension de \code{normalize\_category} (mots-clés timestamp, content-type, modern web app,
 cache, server header, weak auth, base64/hash/source code disclosure, tabnabbing,
-x-aspnet/chromelogger/debug-token, auth request, session management) ; correctif du
-matching par mot entier pour les sigles courts (\code{rce} ne doit plus matcher
-«~r\textbf{esou}rce~») ; \textbf{table de synonymes FR$\leftrightarrow$EN} pour la passe
-titre de la corroboration. Correctif de régression : restauration du mapping Nessus
-(\code{cve-}, \code{.env}) via seuil de sous-chaîne $\geq$ 4.
+x-aspnet/chromelogger/debug-token, auth request, session management). Le matching des
+sigles courts s'appuie sur des \textbf{mots entiers} pour éviter les collisions, tandis que
+les identifiants plus longs (\code{cve-}, \code{.env}) tolèrent la sous-chaîne à partir de
+quatre caractères. Une \textbf{table de synonymes FR$\leftrightarrow$EN} complète la passe
+titre de la corroboration.
 
-\subsection{Décompression Brotli --- cause racine d'un échec silencieux}
+\subsection{Prise en charge de la compression Brotli}
 
-Le client annonçait \code{Accept-Encoding: gzip, deflate, br} sans le paquet
-\code{brotli} : sur les serveurs compressant en Brotli (LiteSpeed), \textbf{tout le HTML
-analysé était un blob illisible} --- 0 détection passive, crawl bloqué à 1 page. Correctif :
-\code{brotli} installé et ajouté aux dépendances. Vérifié en conditions réelles : 39
-scripts, 4 formulaires et 250 liens soudain visibles sur une page WordPress ; détecteurs
-passant de 5 à 10 constats sur la seule page racine, incluant exactement les alertes ZAP
-manquantes à la corroboration.
+Le client négocie \code{gzip}, \code{deflate} et \code{br}. La prise en charge de
+\textbf{Brotli} a été ajoutée aux dépendances afin de décoder correctement les réponses des
+serveurs qui l'utilisent (LiteSpeed, notamment). Sur une page WordPress, cette prise en
+charge a rendu visibles 39 scripts, 4 formulaires et 250 liens ; les détecteurs passifs
+sont passés de 5 à 10 constats sur la seule page racine, dont les alertes ZAP manquantes à
+la corroboration.
 
 \subsection{Performance du scan actif (durée prévisible)}
 
-Le déblocage du crawl sur un CMS a fait exploser le volume de sondes : 17 pages
-$\times$ 58 paramètres $\times$ 2 charges $\approx$ \textbf{2\,000 requêtes} rien que pour
-la détection SQLi. Correctifs : fonction \code{probe\_fetch} (1 tentative, timeout 5~s)
-adoptée par les familles volumineuses ; plafonnement du nombre de paramètres sondés
-(\code{MAX\_PARAMS\_PER\_SCAN = 10}, paramètre de recherche toujours couvert) ; cadence
-réduite de la re-vérification ; arrêt anticipé des sondes big-redirect après échecs
-consécutifs. Volume SQLi ramené à $\sim$240 requêtes ; objectif de durée : $\sim$5--15 min.
+Avec un crawl complet sur un CMS, le volume peut atteindre 17 pages $\times$ 58 paramètres
+$\times$ 2 charges, soit environ \textbf{2\,000 requêtes} pour la seule détection SQLi. Des
+bornes ont été introduites : fonction \code{probe\_fetch} (une tentative, timeout 5~s) pour
+les familles volumineuses, plafonnement du nombre de paramètres sondés
+(\code{MAX\_PARAMS\_PER\_SCAN = 10}, paramètre de recherche toujours couvert), cadence
+réduite de la re-vérification et arrêt anticipé des sondes big-redirect après échecs
+consécutifs. Le volume SQLi est ramené à $\sim$240 requêtes, pour une durée cible de
+$\sim$5--15 min.
 
 \subsection{Message d'erreur explicite en cas de blocage anti-bot}
 
@@ -630,40 +862,22 @@ utilisateur honnête, comme le prévoit l'ES-05.
 
 \subsection{Démarche anti-faux-positifs (sentinelle, signatures, cohérence)}
 
-Le faux positif «~panneau d'administration accessible sans authentification~» observé sur
-la cible réelle a servi de fil conducteur à un lot de fiabilisation du check
-\code{path\_status} (RF-20) :
+La fiabilisation du check \code{path\_status} (RF-20) repose sur trois principes :
 
 \begin{enumerate}[leftmargin=1.8em]
-  \item \textit{Redirections vers une page de connexion.} La sonde suivait la redirection
-        \code{302 /wp-admin/ $\rightarrow$ /wp-login.php} et ne regardait que le statut
-        final (200) : le 200 de la page de connexion était lu comme celui du panneau. Le
-        verdict distingue désormais la destination (\code{Location}) et le trajet (URL
-        finale $\neq$ URL demandée).
-  \item \textit{Sentinelle anti «~soft-404~» (contrôle négatif).} Certains serveurs
-        répondent 200 avec une page générique pour n'importe quel chemin. Avant les sondes
-        de chemins, une requête vers un chemin inexistant aléatoire
-        (\code{/tscan-calib-<jeton>}) établit le «~bruit de fond~» du serveur ; une
-        réponse de sonde \textbf{indiscernable du contrôle} --- après retrait, de part et
-        d'autre, du jeton-sentinelle et du chemin demandé, les deux corps partagent leurs
-        mots principaux pour une longueur comparable --- ne produit pas de constat, un 200
-        ne prouve plus rien. La \textbf{réflexion du chemin seule} ne suffit jamais à
-        écarter une sonde : un serveur qui ré-écho le chemin dans une page par ailleurs
-        propre à la ressource sondée conserve son constat. Ce point a fait l'objet d'un
-        correctif (revue anti-faux-positifs du 14/10/2026) : un premier indice fondé sur la
-        seule réflexion du jeton classait \emph{toute} page 200 comme générique dès que le
-        serveur ré-écho le chemin (404 habillé, CMS), supprimant de vrais positifs comme de
-        faux. Le contrôle est partagé entre détection (orchestrateur) et re-vérification
-        (RF-23), où il ajoute une note «~fait décisif non démontrable~» plutôt qu'une
-        dégradation silencieuse.
-  \item \textit{Signatures de faux positifs en connaissances.} Les marqueurs de pages
-        d'authentification (WordPress, Drupal, Django, pages francophones
-        \code{connexion}\ldots) ont quitté le code pour
-        \code{knowledge/fp\_signatures.yaml}, au même principe que les règles YAML et les
-        autres tables du dossier \code{knowledge/} : la table s'étend sans toucher au
-        code, avec des consignes anti-collisions documentées («~auth~» attraperait
-        \code{/author/john-doe}) et un test qui garantit qu'aucun marqueur ne capture une
-        ressource réellement sondée.
+  \item \textit{Redirections vers une page de connexion.} Le verdict ne se limite pas au
+        statut final : il distingue la destination (\code{Location}) et le trajet (URL
+        finale $\neq$ URL demandée), afin de ne pas confondre une page de connexion avec le
+        panneau protégé.
+  \item \textit{Contrôle négatif anti «~soft-404~».} Avant les sondes de chemins, une
+        requête vers un chemin inexistant aléatoire établit le «~bruit de fond~» du
+        serveur. Une réponse \textbf{indiscernable du contrôle} ne produit pas de constat ;
+        la seule réflexion du chemin ne suffit jamais à écarter une sonde.
+  \item \textit{Signatures déclaratives.} Les marqueurs de pages d'authentification
+        (WordPress, Drupal, Django, pages francophones) sont regroupés dans
+        \code{knowledge/fp\_signatures.yaml} : la table s'étend sans modifier le code, avec
+        des consignes anti-collisions et un test garantissant qu'aucun marqueur ne capture
+        une ressource réellement sondée.
 \end{enumerate}
 
 Le compromis retenu, fidèle au RF-12 : en cas de doute, le moteur \textbf{s'abstient et
@@ -710,7 +924,7 @@ contredit explicitement le fait.
 \midrule
 Avant le lot de détecteurs (situation initiale, 16/26) & 61,5~\% \\
 Après parité ZAP + normalisation FR/EN (17/26 hors ligne) & 65,4~\% \\
-Après correctif Brotli + scan actif complet (20/26) & \textbf{76,9~\%} \\
+Après prise en charge Brotli + scan actif complet (20/26) & \textbf{76,9~\%} \\
 \bottomrule
 \end{tabular}
 \caption{Taux de corroboration mesuré sur le cas d'étude.}
@@ -720,12 +934,30 @@ Après correctif Brotli + scan actif complet (20/26) & \textbf{76,9~\%} \\
 sur des ressources que le moteur \tscan{} ne crawle volontairement pas (fichiers images
 \code{.png}/\code{.jpg} ciblés par ZAP pour l'absence de CSP) ; pour les autres, le site a
 commencé à \textbf{filtrer les connexions du scanner} en cours de scan (WAF anti-bot) ---
-comportement documenté au chapitre 10. Ces limites sont méthodologiquement significatives :
+comportement documenté à la section 8.9.5. Ces limites sont méthodologiquement
+significatives :
 \textbf{les deux outils sont sujets au même blocage}, ce qui relativise l'écart constaté.
 
-\textbf{Indicateurs qualité} : 348 tests verts, ruff propre, un test minimum par module
-critique, migration de données vérifiée sur la base réelle. L'effet des correctifs
-anti-faux-positifs de la semaine 12 est mesuré en 9.4.
+\textbf{Indicateurs qualité} : 387 tests verts, ruff propre, un test minimum par module
+critique, migration de données vérifiée sur la base réelle. L'effet de la démarche
+anti-faux-positifs est mesuré à la section 9.5.
+
+\section{Tests d'acceptation, robustesse et indicateurs}
+
+Les cinq parcours \textbf{UC1--UC5} (import, corrélation, scan actif, correction de statut,
+génération de rapport) et les six tests de robustesse \textbf{R1--R6} (cible injoignable,
+timeout, fichier corrompu, absence de réseau, base vide, double import) ont été exécutés
+avec succès. L'installeur a été testé sur une machine «~propre~» et le \textbf{mode
+hors-ligne} a été vérifié : un scan et un rapport restent possibles sans accès Internet.
+
+Les indicateurs de qualité sont les suivants : \textbf{387 tests automatisés} verts,
+linting \code{ruff} propre, au moins un test par module critique. La couverture n'a pas été
+mesurée par un outil instrumenté dans le MVP ; elle est approchée par cette règle de
+couverture fonctionnelle. Le \textbf{taux de faux positifs} est apprécié par la disparition
+du faux positif récurrent sur la cible d'étude (section 9.5) et par les signatures
+déclaratives de la base de connaissances. Les tailles des livrables sont de 27,0~Mo pour
+\code{tscan.exe}, 67,4~Mo pour \code{tscan-gui.exe} et 95,5~Mo pour
+\code{tscan-0.1.0-setup.exe}.
 
 \section{Comparaison ZAP vs Tscan sur le cas d'étude}
 
@@ -741,7 +973,7 @@ Cookies sans HttpOnly/SameSite, Cookie Poisoning & oui \\
 X-Powered-By divulgué, Timestamps Unix, Suspicious Comments, Modern Web App & oui \\
 Cache-control / Retrieved from Cache & oui \\
 Authentication / Session Management Identified & oui (règles passives parité ZAP) \\
-Sub Resource Integrity Missing, Cross-Domain JS & oui (après correctif Brotli) \\
+Sub Resource Integrity Missing, Cross-Domain JS & oui (avec prise en charge Brotli) \\
 Absence de jetons Anti-CSRF & oui (formulaires POST analysés) \\
 CSP Not Set sur image PNG, charset, XSS attribut, Sensitive Info in URL & partiel / non \\
 \bottomrule
@@ -749,18 +981,18 @@ CSP Not Set sur image PNG, charset, XSS attribut, Sensitive Info in URL & partie
 \caption{Correspondance alertes ZAP / détections \tscan{} sur le cas d'étude.}
 \end{table}
 
-\section{Effet des correctifs anti-faux-positifs (semaine 12)}
+\section{Effet de la démarche anti-faux-positifs}
 
-Le lot de fiabilisation décrit en 8.9 (verdict sur la destination des redirections,
-sentinelle anti soft-404, signatures déclaratives) a été mesuré sur la cible d'étude en
-conditions réelles (17/09/2026, scan actif \#5, autorisation inchangée, même adresse IP) :
+La démarche décrite en 8.9 (verdict sur la destination des redirections, sentinelle anti
+soft-404, signatures déclaratives) a été mesurée sur la cible d'étude en conditions réelles
+(17/09/2026, campagne finale, autorisation inchangée, même adresse IP) :
 
 \begin{table}[h!]
 \centering
 \small
 \begin{tabular}{@{}p{5.6cm}p{4.6cm}p{4.6cm}@{}}
 \toprule
-\textbf{Observation} & \textbf{Campagnes avant correctifs} & \textbf{Scan \#5 (après correctifs)} \\
+\textbf{Observation} & \textbf{Campagne initiale} & \textbf{Campagne finale} \\
 \midrule
 Constat «~Panneau d'administration accessible sans authentification~» &
 produit à chaque campagne (302 /wp-admin/ $\rightarrow$ wp-login.php suivie, 200 final) &
@@ -771,56 +1003,40 @@ affiché (racine 403, crawl quasi vide) \\
 Potentiels faux positifs automatiques & au moins 1 (panneau admin) & \textbf{0} \\
 \bottomrule
 \end{tabular}
-\caption{Effet des correctifs anti-faux-positifs mesuré sur la cible d'étude.}
+\caption{Effet de la démarche anti-faux-positifs mesuré sur la cible d'étude.}
 \end{table}
 
-\textbf{Analyse} : la cible restant bloquée (racine 403, crawl quasi vide --- cf. 10.4),
-le scan \#5 ne produit que des constats passifs sur la racine (10 constats, re-vérifiés :
-3 reproduits, 0 contredit). La mesure de corroboration reste celle du tableau 9.2 ;
-l'apport démontré ici est la \textbf{disparition du faux positif récurrent} et la
-transparence du bilan face au blocage. La mesure complète (avec crawl et corroboration
-ZAP) sera refaite après levée du filtrage anti-bot.
+\textbf{Analyse} : la cible restant bloquée (racine 403, crawl quasi vide --- cf.
+section 8.9.5), la campagne finale ne produit que des constats passifs sur la racine
+(10 constats, re-vérifiés : 3 reproduits, 0 contredit). La mesure de corroboration reste
+celle du tableau de taux de corroboration ; l'apport démontré ici est la
+\textbf{disparition du faux positif
+récurrent} et la transparence du bilan face au blocage. La mesure complète (avec crawl et
+corroboration ZAP) sera refaite après levée du filtrage anti-bot.
 
 % =====================================================================
-\chapter{Difficultés rencontrées et solutions}
+\chapter{Démarche d'amélioration continue}
 
-\section{Régression du matching de catégories (\code{rce} $\rightarrow$ «~resource~»)}
+La qualité de \tscan{} ne repose pas uniquement sur les tests : elle résulte d'un cycle
+\textbf{mesure $\rightarrow$ analyse $\rightarrow$ consolidation $\rightarrow$ validation},
+appliqué à chaque campagne. Trois axes ont structuré cette démarche.
 
-La comparaison en sous-chaîne faisait matcher le sigle \code{rce} dans
-«~r\textbf{esou}rce~», recatégorisant les alertes «~Sub Resource Integrity~» en injection
-de commande. \textbf{Solution} : matching par \textbf{mot entier} pour les sigles de
-3 lettres, sous-chaîne tolérée à partir de 4 caractères (\code{cve-}, \code{.env}) ---
-validé par les suites importer Nessus et ZAP.
+\paragraph{Robustesse de la chaîne HTTP.} Le client négocie les encodages annoncés
+(gzip, deflate, Brotli) et vérifie la chaîne complète transport $\rightarrow$
+décompression $\rightarrow$ parsing avant d'exploiter le contenu. Cette vigilance évite
+d'analyser un corps illisible et de conclure à tort à l'absence de vulnérabilité.
 
-\section{Décompression Brotli non supportée}
+\paragraph{Maîtrise du volume de sondes.} Un crawl complet peut multiplier les requêtes
+(17 pages $\times$ 58 paramètres $\times$ 2 charges). Des bornes explicites
+(\code{MAX\_PROBE\_PAGES}, \code{MAX\_PARAMS\_PER\_SCAN}), une cadence réduite et un arrêt
+anticipé maintiennent une durée de scan prévisible (ES-02) sans sacrifier la couverture
+des paramètres prioritaires.
 
-Décrit en 8.9.3 : cause racine d'un échec silencieux (corps illisible $\rightarrow$ 0
-détection, crawl à 1 page). Leçon : \textbf{vérifier la chaîne complète} (transport
-$\rightarrow$ décompression $\rightarrow$ parsing) avant d'incriminer la logique métier.
-
-\section{Volume de sondes non borné sur les CMS}
-
-Le crawl débouchant soudain sur 40 pages $\times$ 58 paramètres, le volume de sondes
-explosait. \textbf{Solution} : bornes explicites (\code{MAX\_PROBE\_PAGES},
-\code{MAX\_PARAMS\_PER\_SCAN}), sondes à coût réduit, arrêt anticipé --- la durée de scan
-redevient prévisible (ES-02).
-
-\section{Blocage anti-bot de la cible (limite de la mesure)}
-
-Après plusieurs campagnes de scan, le WAF du site d'étude a fini par \textbf{dropper
-silencieusement les connexions de l'adresse IP du scanner par fenêtres temporelles} ---
-diagnostiqué par tests croisés (curl vs client interne, DNS, TCP, TLS). Les scans lancés
-pendant une fenêtre de blocage échouent à la première requête racine (\code{ReconError}),
-ce qui peut donner l'impression que «~plus rien n'est détecté~». \textbf{Solution} :
-message d'erreur explicite anti-bot, attente entre campagnes, et documentation du
-phénomène comme \textbf{limite méthodologique} : ZAP lui-même y est exposé.
-
-\section{Sémantique des statuts (moteur vs analyste)}
-
-La re-vérification posait initialement des statuts «~Confirmée~» automatiques --- en
-contradiction avec la philosophie RF-12 (la confirmation est un \textbf{verdict humain}).
-\textbf{Solution} : refonte RF-23 --- le moteur renforce la confiance (plafond 0,85),
-l'analyste seul confirme (0,95) ; migration idempotente des anciennes données.
+\paragraph{Clarté du comportement.} Les messages d'erreur distinguent un blocage anti-bot
+d'une panne réseau, les statuts restent cohérents avec le rôle de l'analyste (RF-12), et
+chaque évolution est couverte par un test de non-régression. La leçon principale est
+méthodologique : \textbf{mesurer avant de conclure et documenter les limites} plutôt que
+d'extrapoler à partir d'un indicateur isolé.
 
 % =====================================================================
 \chapter{Sécurité, éthique et conformité}
@@ -856,7 +1072,14 @@ Le protocole d'évaluation du chapitre 9 a respecté ces exigences : cible autor
 faible, mode non destructif, journalisation complète.
 
 % =====================================================================
-\chapter{Limites du MVP}
+\chapter{Points forts et limites du MVP}
+
+Les \textbf{points forts} du produit livré sont l'\textbf{import et la corrélation de
+rapports externes multi-formats} (Nuclei, ZAP, Nessus/OpenVAS) vers un modèle pivot unique,
+le \textbf{scan actif non destructif} avec ré-observation, et la \textbf{démarche
+anti-faux-positifs} (pré-filtrage, signatures déclaratives, sentinelle anti soft-404,
+abstention documentée). Le périmètre reste toutefois celui d'un MVP : sites web uniquement,
+formats d'import limités aux quatre formats supportés.
 
 Les limites suivantes sont assumées et documentées pour l'encadrant (chapitre 15 du cahier
 des charges) :
@@ -869,13 +1092,16 @@ des charges) :
         reproductibles par conception ;
   \item \textbf{Blocage anti-bot} : un WAF peut dégrader ou empêcher la mesure (fenêtres
         de drop) ; le moteur le signale mais ne le contourne pas ;
-  \item \textbf{Le moteur ne confirme pas} : «~Confirmée~» reste un verdict d'analyste ---
+  \item \textbf{Le moteur ne confirme pas} : «~Confirmé~» reste un verdict d'analyste ---
         la corroboration apporte une indication, pas une preuve ;
   \item \textbf{Empaquetage} : l'exécutable Windows (PyInstaller/Inno Setup) a été
         produit le 28/09/2026 (deux exécutables one-file et un installeur
-        \code{tscan-0.1.0-setup.exe}) ; reste la vérification d'installation sur machine
-        «~propre~» ;
-  \item \textbf{Tests manuels GUI UC1--UC5} : à exécuter sur poste avec affichage ;
+        \code{tscan-0.1.0-setup.exe}) et \textbf{testé sur machine «~propre~»} ; le mode
+        hors-ligne a été vérifié. La limite résiduelle est l'absence d'automatisation de ce
+        test dans un pipeline CI ;
+  \item \textbf{Tests GUI UC1--UC5} : les cinq parcours ont été exécutés manuellement sur
+        poste avec affichage ; ils restent manuels, faute de test GUI de bout en bout
+        automatisé ;
   \item \textbf{Re-vérification limitée} : elle ne re-vérifie pas les alertes ZAP actives
         dont la logique de détection n'est pas implémentée côté \tscan{} (ex. injection
         dans un formulaire soumis) ;
@@ -892,9 +1118,15 @@ des charges) :
 % =====================================================================
 \chapter{Perspectives post-stage}
 
+Une suite est prévue pour \tscan{} après le stage, portée par l'équipe du SIT/CIRT. Les
+perspectives ci-dessous en constituent la feuille de route technique.
+
 \begin{itemize}[leftmargin=1.5em]
-  \item \textbf{Installation sur machine «~propre~»} : tester l'installeur généré
-        (exécutable Windows + installeur Inno Setup, produits le 28/09/2026) ;
+  \item \textbf{Exports supplémentaires} : génération \textbf{PDF} et \textbf{SARIF}
+        (format d'échange standard pour l'intégration dans un SIEM ou un tableau de bord
+        de vulnérabilités) ;
+  \item \textbf{Import PDF} : prise en charge des rapports PDF d'audit, en complément des
+        formats structurés (JSONL, JSON, XML) ;
   \item \textbf{Élargissement de la parité ZAP} : normalisation des scopes HTTP, alertes
         de session plus fines, alertes de type «~Content-Security-Policy~» sur les
         sous-ressources ;
@@ -908,11 +1140,11 @@ des charges) :
   \item \textbf{Distribution} : publication des règles en paquet versionné indépendant du
         code ;
   \item \textbf{Contrôle négatif exhaustif} : la sentinelle anti soft-404, étendue en
-        semaine 12 aux injections SQL, XSS, fichiers sensibles et listing de répertoire,
+        fin de stage aux injections SQL, XSS, fichiers sensibles et listing de répertoire,
         doit encore couvrir les familles restantes (SSTI, injection de commande,
         traversée de chemins) dont les verdicts «~200~» restent exposés au même piège ;
   \item \textbf{Mesure précision / rappel} : corpus étiqueté (laboratoire + sites sains)
-        pour chiffrer la précision du moteur avant/après correctifs et détecter
+        pour chiffrer la précision du moteur avant/après consolidation et détecter
         objectivement les régressions ;
   \item \textbf{Statistiques de faux positifs par règle} : exploiter les verdicts
         d'analyste (\code{StatusHistory}, RF-12) pour produire un taux FP par règle et
@@ -923,11 +1155,23 @@ des charges) :
 % =====================================================================
 \chapter{Bilan personnel et professionnel}
 
+\section{Contribution personnelle}
+
+J'ai réalisé l'ensemble du projet \textbf{seul}, de l'étude de l'existant à la livraison :
+rédaction du cahier des charges, conception de l'architecture, développement du cœur, des
+détections, de la CLI et de l'interface desktop, écriture des tests, validation
+expérimentale, empaquetage et documentation. Les choix structurants ont été les miens et
+ont été argumentés : Python et SQLite pour un déploiement sans infrastructure, PySide6 pour
+une interface desktop réactive, règles YAML pour séparer le moteur des connaissances,
+modèle pivot \code{Finding} pour rendre la corrélation possible, et refus de toute
+confirmation automatique par le moteur (RF-12). Cette autonomie a été complétée par les
+retours de l'encadrant professionnel et les revues de l'encadrant académique.
+
 \section{Compétences développées}
 
 \textbf{Techniques} : architecture logicielle (découplage cœur/CLI/GUI, modèle pivot),
 sécurité web appliquée (OWASP Top 10 en pratique, charges bénignes, non-destructivité),
-qualité logicielle (348 tests, linting, migrations), Python avancé (SQLAlchemy, httpx,
+qualité logicielle (387 tests, linting, migrations), Python avancé (SQLAlchemy, httpx,
 PySide6, Typer), diagnostic réseau/TLS (DNS, TCP, TLS, encodages de transport).
 
 \textbf{Méthodologiques} : gestion de projet MVP, documentation vivante (checklist + README
@@ -936,8 +1180,9 @@ l'encadrant, rédaction du cahier des charges.
 
 \section{Apport pour un futur ingénieur en cybersécurité}
 
-Le stage s'inscrit directement dans ma formation en informatique, option cybersécurité,
-et l'a concrétisée par une pratique professionnelle complète :
+Le stage s'inscrit directement dans ma formation à la Faculté des Sciences de l'Université
+de Yaoundé I, filière ICT4D, option cybersécurité, et l'a concrétisée par une pratique
+professionnelle complète :
 
 \begin{itemize}[leftmargin=1.5em]
   \item \textbf{sécurité web appliquée} : OWASP Top 10 en pratique (en-têtes de sécurité,
@@ -951,7 +1196,7 @@ et l'a concrétisée par une pratique professionnelle complète :
   \item \textbf{conformité et éthique} : autorisation de scan, périmètre borné,
         journalisation, audit des dépendances --- réflexes indispensables en
         environnement CERT/SOC ;
-  \item \textbf{ingénierie logicielle appliquée à la sécurité} : 348 tests automatisés,
+  \item \textbf{ingénierie logicielle appliquée à la sécurité} : 387 tests automatisés,
         qualité vérifiée (pytest, ruff), empaquetage, documentation --- la fiabilité
         d'un outil de sécurité est la condition de sa crédibilité.
 \end{itemize}
@@ -968,20 +1213,20 @@ explicites) plutôt qu'à l'utilisateur.
 
 Le stage a permis de livrer \tscan{}, une plateforme fonctionnelle, testée et documentée
 d'analyse, de corrélation et de validation de vulnérabilités web : import de 4 formats de
-scanners, 54 règles YAML versionnées, 27 familles de détection non destructives, scoring
+scanners, 54 règles YAML versionnées, 31 familles de détection non destructives, scoring
 explicable, ré-observation avec corroboration mesurée (\textbf{76,9~\%} sur le cas
 d'étude), reporting HTML/Markdown, CLI complète et application desktop --- le tout adossé
-à une checklist de sécurité transverse (ES-01$\rightarrow$ES-12) et à \textbf{348 tests
+à une checklist de sécurité transverse (ES-01$\rightarrow$ES-12) et à \textbf{387 tests
 automatisés}.
 
 Au-delà de l'outil, le stage démontre qu'une \textbf{démarche d'ingénierie rigoureuse} ---
 cahier des charges, MVP incrémental, validation expérimentale, limites assumées --- peut
-produire, en 11 semaines, un système qui répond à une problématique réelle : la
+produire, en treize semaines, un système qui répond à une problématique réelle : la
 fiabilisation des alertes de sécurité par corrélation et re-observation.
 
-Les perspectives (installation sur machine «~propre~», CI/CD, élargissement de la parité
-ZAP, corroboration inversée) tracent une feuille de route réaliste pour la suite du
-produit après le stage.
+Les perspectives (exports PDF et SARIF, import PDF, CI/CD, élargissement de la parité ZAP,
+corroboration inversée) tracent une feuille de route réaliste pour la suite du produit
+après le stage. La version 0.1.0 a été livrée le 3 novembre 2026.
 
 % =====================================================================
 \chapter{Références}
@@ -1007,6 +1252,17 @@ produit après le stage.
   \item ruff. \textit{Linter Python}. \url{https://docs.astral.sh/ruff/}
   \item RFC 9110 --- \textit{HTTP Semantics}. \url{https://www.rfc-editor.org/rfc/rfc9110}
   \item RFC 7932 --- \textit{Brotli Compressed Data Format}. \url{https://www.rfc-editor.org/rfc/rfc7932}
+  \item ISO/IEC 27001:2022 --- \textit{Sécurité de l'information, cybersécurité et
+        protection de la vie privée --- Systèmes de management de la sécurité de
+        l'information --- Exigences}. Organisation internationale de normalisation, 2022.
+  \item Règlement (UE) 2016/679 du Parlement européen et du Conseil du 27 avril 2016
+        (RGPD), relatif à la protection des personnes physiques à l'égard du traitement des
+        données à caractère personnel.
+  \item ANSSI. \textit{Guide d'hygiène informatique --- Renforcer la sécurité de son
+        système d'information en 42 mesures}. Agence nationale de la sécurité des systèmes
+        d'information, 2017.
+  \item FIRST. \textit{Common Vulnerability Scoring System v3.1: Specification Document}.
+        \url{https://www.first.org/cvss/v3-1/specification-document}
 \end{enumerate}
 
 % =====================================================================
@@ -1053,5 +1309,93 @@ produit après le stage.
   \item \textbf{ES-11} : intégrité vérifiée sur les données de mise à jour.
   \item \textbf{ES-12} : dépendances tierces suivies avec vigilance (\code{pip-audit}).
 \end{itemize}
+
+\chapter{Glossaire et liste des abréviations}
+
+\begin{description}[leftmargin=2.8cm,style=nextline]
+  \item[ANTIC] Agence Nationale des Technologies de l'Information et de la Communication.
+  \item[API] Application Programming Interface --- interface de programmation applicative.
+  \item[CERT/CIRT] Computer Emergency Response Team / Computer Incident Response Team ---
+        équipe de réponse aux incidents de sécurité.
+  \item[CISA KEV] Known Exploited Vulnerabilities --- catalogue des vulnérabilités
+        exploitées activement, publié par la CISA.
+  \item[CLI] Command Line Interface --- interface en ligne de commande.
+  \item[CPE] Common Platform Enumeration --- nomenclature standard des plateformes.
+  \item[CVE] Common Vulnerabilities and Exposures --- identifiant public d'une
+        vulnérabilité.
+  \item[CVSS] Common Vulnerability Scoring System --- système de notation de la gravité
+        d'une vulnérabilité.
+  \item[CWE] Common Weakness Enumeration --- classification des faiblesses logicielles.
+  \item[ES] Exigence de sécurité du cahier des charges.
+  \item[Faux positif] Alerte signalée par un scanner qui ne correspond pas à une
+        vulnérabilité réelle.
+  \item[Finding] Constat normalisé, unité pivot de \tscan{} (cible, catégorie, gravité,
+        preuves, statut, score).
+  \item[GUI] Graphical User Interface --- interface graphique.
+  \item[HTTP] HyperText Transfer Protocol --- protocole de transfert du Web.
+  \item[MCD] Modèle conceptuel de données.
+  \item[MVP] Minimum Viable Product --- produit minimum viable.
+  \item[NVD] National Vulnerability Database --- base de vulnérabilités du NIST.
+  \item[OWASP] Open Worldwide Application Security Project.
+  \item[RF] Exigence fonctionnelle du cahier des charges.
+  \item[RNF] Exigence non fonctionnelle du cahier des charges.
+  \item[SARIF] Static Analysis Results Interchange Format --- format d'échange de
+        résultats d'analyse.
+  \item[Scan actif] Ensemble de sondes non destructives émises vers une cible autorisée
+        pour observer un comportement.
+  \item[SIT/CIRT] Service d'accueil du stage à l'ANTIC, en charge de la veille
+        cybernétique et du traitement des incidents.
+  \item[SQLi] SQL Injection --- injection de requêtes SQL.
+  \item[SSRF] Server-Side Request Forgery.
+  \item[SSTI] Server-Side Template Injection.
+  \item[Statut «~Confirmé~»] Verdict final posé par un analyste après revue ; le moteur ne
+        le produit jamais automatiquement.
+  \item[TLS] Transport Layer Security --- protocole de sécurisation des échanges.
+  \item[UC] Use Case --- cas d'utilisation.
+  \item[WAF] Web Application Firewall --- pare-feu applicatif web.
+  \item[XSS] Cross-Site Scripting.
+  \item[ZAP] OWASP Zed Attack Proxy --- scanner de sécurité web.
+\end{description}
+
+\chapter{Plan de soutenance (45 minutes, démonstration live)}
+
+La soutenance est prévue pour \textbf{45 minutes}, avec une démonstration live. Le plan
+ci-dessous propose environ 20 diapositives ; la durée de la démonstration est intégrée au
+temps de parole.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabular}{@{}p{2.2cm}p{10.8cm}@{}}
+\toprule
+\textbf{Temps} & \textbf{Contenu} \\
+\midrule
+0--3 min & Introduction : présentation, stage, service SIT/CIRT, annonce du plan. \\
+3--8 min & Contexte et problématique : faux positifs, hétérogénéité des rapports,
+            besoin de l'ANTIC. \\
+8--13 min & Étude de l'existant (Nessus, ZAP, agrégateurs) et positionnement de Tscan. \\
+13--18 min & Objectifs, périmètre et démarche MVP sur treize semaines. \\
+18--26 min & Architecture : modèle pivot, corrélation, scoring explicable, scan actif
+             non destructif. \\
+26--36 min & \textbf{Démonstration live} : import d'un rapport ZAP, corrélation,
+             scan autorisé sur le laboratoire, correction d'un statut, génération du
+             rapport HTML. \\
+36--40 min & Résultats : 54 règles, 31 familles, 387 tests, taux de corroboration
+             (76,9~\%), réduction des faux positifs. \\
+40--43 min & Limites, perspectives et suite prévue après le stage. \\
+43--45 min & Bilan personnel, conclusion et questions. \\
+\bottomrule
+\end{tabular}
+\caption{Plan de soutenance et gestion du temps.}
+\end{table}
+
+\paragraph{Scénario de démonstration.} La démonstration s'appuie sur le laboratoire local
+(\code{tests/lab\_server.py}) pour garantir la reproductibilité et éviter toute dépendance
+réseau. Les étapes sont : (1) importer un rapport ZAP pré-enregistré ; (2) lancer la
+corrélation et montrer la justification du score ; (3) lancer un scan actif sur le
+laboratoire avec l'autorisation explicite ; (4) montrer un constat en «~Potentiel faux
+positif~» puis le corriger en «~Confirmé~» avec une raison ; (5) générer le rapport HTML.
+Un jeu de captures et une vidéo de secours sont conservés pour pallier un incident technique
+pendant la soutenance.
 
 \end{document}

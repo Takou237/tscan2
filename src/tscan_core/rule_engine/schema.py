@@ -13,6 +13,29 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+RULE_SCHEMA_VERSION = "1.0"
+SUPPORTED_SCHEMA_VERSIONS = frozenset({"1.0"})
+
+
+@dataclass(frozen=True)
+class RulePackEntry:
+    """Entrée de règle déclarée dans ``rules/manifest.yaml`` (LOT-09)."""
+
+    file: str
+    sha256: str
+    id: str | None = None
+
+
+@dataclass(frozen=True)
+class RulePackManifest:
+    """Manifeste d'un pack de règles versionné et signable (LOT-09)."""
+
+    name: str
+    version: str
+    schema_version: str
+    rules: list[RulePackEntry] = field(default_factory=list)
+    signature: str | None = None
+
 
 @dataclass
 class RuleDefinition:

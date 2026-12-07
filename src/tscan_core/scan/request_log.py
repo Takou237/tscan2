@@ -60,6 +60,9 @@ class RequestRecord:
     url: str
     status_code: int | None
     reason: str = ""
+    request_headers: dict[str, str] = field(default_factory=dict)
+    response_headers: dict[str, str] = field(default_factory=dict)
+    rtt_ms: float | None = None
 
 
 @dataclass
