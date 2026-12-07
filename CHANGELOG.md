@@ -12,6 +12,10 @@ Version courante : **0.1.0** — première version complète du MVP.
 
 ## [Unreleased]
 
+### Ajouté — Renforcement anti-faux-positifs (Étape 3)
+- **Mémoire inter-scans des faux positifs (`correlation/fp_memory.py`, `correlation/service.py`, `orchestrator.py`)** : pré-étiquetage en `POTENTIAL_FALSE_POSITIVE` (`review_priority="low"`, invariant I4) des constats récurrents déjà classés `FALSE_POSITIVE` par un analyste sur la même cible.
+- **Benchmark étiqueté Précision/Rappel (`tests/test_anti_fp_boost_step3.py`)** : validation sur 5 pièges anti-FP et 2 vulnérabilités réelles (Précision 100 %, Rappel 100 %, 0 faux positif).
+
 ### Ajouté — Renforcement anti-faux-positifs (Étape 2)
 - **Similarité structurelle DOM (`checks.py`)** : normalisation des jetons dynamiques (UUID, timestamps, hex) et comparaison du squelette DOM via `BeautifulSoup` / `SequenceMatcher` pour les soft-404 dynamiques.
 - **Contexte DOM XSS (`xss.py`)** : `has_executable_xss_reflection` écarte les réflexions confinées à `<textarea>`, `<title>`, `<style>` ou au texte brut échappé.

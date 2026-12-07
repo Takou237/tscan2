@@ -232,6 +232,10 @@ def run_correlation(
         updated.append(finding)
 
     session.commit()
+
+    from tscan_core.correlation.fp_memory import apply_fp_memory
+
+    apply_fp_memory(session, target=target)
     return updated
 
 

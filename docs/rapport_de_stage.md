@@ -538,6 +538,9 @@ Afin de réduire davantage les faux positifs sur les applications modernes (SPA,
   1. **Normalisation dynamique et squelette DOM (`scan/checks.py`)** : `_normalize_dynamic_tokens` neutralise les UUID, horodatages, chaînes hexadécimales et grands nombres ; `_dom_skeleton` compare la séquence des balises HTML (`SequenceMatcher`) pour détecter les soft-404 même lorsque des jetons dynamiques varient.
   2. **Analyse DOM du contexte XSS (`scan/detections/xss.py`)** : `has_executable_xss_reflection` vérifie via `BeautifulSoup` que la balise injectée est bien interprétée hors conteneur passif (`<textarea>`, `<title>`, `<style>`, `<noscript>`).
   3. **Filtrage contextuel par pile technologique (`scan/tech_gating.py`)** : les constats `PROBABLE` manifestement contradictoires avec les technologies détectées (ex. alerte `.aspx`/`web.config` sur Apache+PHP) sont annotés et placés en `POTENTIAL_FALSE_POSITIVE` (`review_priority="low"`) sans suppression (**I4**, **I6**).
+- **Étape 3 — Mémoire inter-scans des faux positifs et benchmark étiqueté** :
+  1. **Mémoire par empreinte (`correlation/fp_memory.py`)** : tout constat dont l'empreinte SHA-256 correspond à une décision humaine `FALSE_POSITIVE` antérieure sur la même cible est automatiquement pré-étiqueté `POTENTIAL_FALSE_POSITIVE` (`review_priority="low"`) avec trace de l'analyste et de la date, sans jamais poser `FALSE_POSITIVE` automatiquement (**I3**, **I4**, **I10**).
+  2. **Benchmark étiqueté (`tests/test_anti_fp_benchmark` / `test_anti_fp_boost_step3.py`)** : évaluation automatisée sur 5 pièges classiques (redirection login, challenge WAF `cf-mitigated`, réflexion JSON, réflexion `<textarea>`, soft-404 à UUID/timestamp dynamique) face à 2 vulnérabilités réelles (XSS HTML et `.env` exposé) : **Précision = 100 %**, **Rappel = 100 %**, **Faux positifs = 0**.
 
 ---
 

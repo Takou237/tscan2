@@ -517,6 +517,12 @@ def run_recon_scan(
         if gated_count:
             observations.setdefault("anti_fp", {})["tech_gated"] = gated_count
 
+    from tscan_core.correlation.fp_memory import apply_fp_memory
+
+    fp_mem_count = apply_fp_memory(session, target=config.target, scan_id=scan.id)
+    if fp_mem_count:
+        observations.setdefault("anti_fp", {})["fp_memory_flagged"] = fp_mem_count
+
     pfp_findings = (
         session.query(Finding)
         .filter(Finding.scan_id == scan.id, Finding.status == FindingStatus.POTENTIAL_FALSE_POSITIVE)
