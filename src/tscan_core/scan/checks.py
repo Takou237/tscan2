@@ -32,7 +32,10 @@ from __future__ import annotations
 import random
 import re
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from urllib.parse import urlparse
+
+from bs4 import BeautifulSoup
 
 from tscan_core.knowledge_base.fp_signatures import get_category, load_fp_signatures
 from tscan_core.recon.client import RootResponse
@@ -250,38 +253,64 @@ def _strip_reflection(body: str, fragments: tuple[str, ...]) -> str:
     return body
 
 
+_DYNAMIC_TOKEN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I), "<UUID>"),
+    (re.compile(r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?\b"), "<TS>"),
+    (re.compile(r"\b[0-9a-f]{16,}\b", re.I), "<HEX>"),
+    (re.compile(r"\b\d{4,}\b"), "<NUM>"),
+)
+
+
+def _normalize_dynamic_tokens(body: str) -> str:
+    """Remplace UUID, horodatages, jetons hex et grands nombres pour stabiliser la comparaison."""
+    out = body
+    for pattern, repl in _DYNAMIC_TOKEN_PATTERNS:
+        out = pattern.sub(repl, out)
+    return out
+
+
+def _dom_skeleton(body: str) -> list[str]:
+    """Extrait la séquence des balises HTML (squelette DOM) pour la similarité structurelle."""
+    if "<" not in body or ">" not in body:
+        return []
+    soup = BeautifulSoup(body, "html.parser")
+    return [tag.name for tag in soup.find_all(True)][:250]
+
+
 def _is_generic_response(
     probe: RootResponse, calibration: RootResponse, calibration_token: str | None
 ) -> bool:
     """Décide que la réponse de la sonde est « générique » (soft-404).
 
-    Une réponse n'est écartée que si elle est **indiscernable du contrôle
-    négatif** : après retrait, de part et d'autre, du jeton-sentinelle et du
-    chemin demandé (qu'une page générée ré-écho), les deux corps doivent
-    partager leurs mots principaux (≥ 0.90) pour une longueur comparable
-    (≥ 0.5). Un serveur qui se contente de **réfléchir** le chemin dans une
-    page par ailleurs propre à la ressource sondée n'écarte plus le constat :
-    la réflexion seule ne prouve pas que le 200 est un soft-404, et s'en
-    servir comme indice à part entière supprimait de vrais positifs (revue
-    du 14/10/2026). En cas de doute, on ne conclut pas au soft-404 : le
-    constat reste produit pour revue analytique (RF-12).
+    Combine la comparaison lexicale (mots ≥ 0.90) et la similarité structurelle
+    DOM après normalisation des jetons dynamiques (UUID, horodatages, nonces).
+    En cas de doute, on ne conclut pas au soft-404 (RF-12).
     """
-    probe_body = _strip_reflection(
-        probe.body, _reflection_fragments(probe, calibration_token)
+    probe_body = _normalize_dynamic_tokens(
+        _strip_reflection(probe.body, _reflection_fragments(probe, calibration_token))
     )
-    calibration_body = _strip_reflection(
-        calibration.body, _reflection_fragments(calibration, calibration_token)
+    calibration_body = _normalize_dynamic_tokens(
+        _strip_reflection(calibration.body, _reflection_fragments(calibration, calibration_token))
     )
     if not probe_body or not calibration_body:
         return False
     a, b = _tokenize(probe_body), _tokenize(calibration_body)
     words_ratio = len(a & b) / max(1, min(len(a), len(b)))
-    if words_ratio < 0.9:
-        return False
     length_ratio = min(len(probe_body), len(calibration_body)) / max(
         1, max(len(probe_body), len(calibration_body))
     )
-    return length_ratio >= 0.5
+    if length_ratio < 0.5:
+        return False
+    if words_ratio >= 0.9:
+        return True
+
+    skel_a = _dom_skeleton(probe_body)
+    skel_b = _dom_skeleton(calibration_body)
+    if len(skel_a) >= 5 and len(skel_b) >= 5:
+        dom_ratio = SequenceMatcher(None, skel_a, skel_b).ratio()
+        if dom_ratio >= 0.92 and words_ratio >= 0.75:
+            return True
+    return False
 
 
 class CheckError(Exception):

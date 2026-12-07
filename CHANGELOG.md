@@ -12,6 +12,11 @@ Version courante : **0.1.0** — première version complète du MVP.
 
 ## [Unreleased]
 
+### Ajouté — Renforcement anti-faux-positifs (Étape 2)
+- **Similarité structurelle DOM (`checks.py`)** : normalisation des jetons dynamiques (UUID, timestamps, hex) et comparaison du squelette DOM via `BeautifulSoup` / `SequenceMatcher` pour les soft-404 dynamiques.
+- **Contexte DOM XSS (`xss.py`)** : `has_executable_xss_reflection` écarte les réflexions confinées à `<textarea>`, `<title>`, `<style>` ou au texte brut échappé.
+- **Filtrage contextuel technologique (`tech_gating.py`, `orchestrator.py`)** : repérage non destructif (`POTENTIAL_FALSE_POSITIVE`, `review_priority="low"`) des constats contredits par la pile détectée (`tests/test_anti_fp_boost_step2.py`).
+
 ### Ajouté — Renforcement anti-faux-positifs (Étape 1)
 - **Consommation `waf_pages` (`checks.py`, `sentinel.py`)** : détection des pages de challenge/blocage WAF (`cf-mitigated`, marqueurs URL/corps de `knowledge/fp_signatures.yaml`) pour éviter les faux positifs d'exposition et de sondes actives.
 - **Contrôle `Content-Type` / `Content-Disposition` XSS (`xss.py`)** : abstention documentée si la réflexion est servie en `application/json`, `text/plain` ou `attachment`.

@@ -510,6 +510,13 @@ def run_recon_scan(
     # doivent entrer dans le même bilan que les contradictions RF-23.
     findings.extend(abstained)
 
+    if technologies:
+        from tscan_core.scan.tech_gating import apply_technology_gating
+
+        gated_count = apply_technology_gating(session, scan, technologies)
+        if gated_count:
+            observations.setdefault("anti_fp", {})["tech_gated"] = gated_count
+
     pfp_findings = (
         session.query(Finding)
         .filter(Finding.scan_id == scan.id, Finding.status == FindingStatus.POTENTIAL_FALSE_POSITIVE)

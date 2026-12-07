@@ -28,6 +28,8 @@ from __future__ import annotations
 import re
 import uuid
 
+from bs4 import BeautifulSoup
+
 from tscan_core.recon.client import RootResponse
 from tscan_core.scan.config import ScanConfig
 from tscan_core.scan.detections import DetectionResult
@@ -84,6 +86,30 @@ def is_executable_html_response(page: RootResponse) -> tuple[bool, str]:
     if raw_ctype and raw_ctype not in _EXECUTABLE_CONTENT_TYPES:
         return False, f"Content-Type non exécutable ({raw_ctype}) : réflexion sans exécution XSS"
     return True, "ok"
+
+
+_NON_EXECUTABLE_HTML_CONTAINERS = frozenset(
+    {"textarea", "title", "style", "xmp", "noembed", "noscript"}
+)
+
+
+def has_executable_xss_reflection(body: str, nonce: str) -> tuple[bool, str]:
+    """Vérifie via DOM qu'une balise injectée est bien interprétée hors conteneur passif."""
+    soup = BeautifulSoup(body or "", "html.parser")
+    nodes = soup.find_all(attrs={"data-tscan-xss": nonce})
+    if not nodes:
+        return (
+            False,
+            "marqueur XSS absent du DOM parsé (réflexion confinée à du texte brut ou un conteneur passif)",
+        )
+    for node in nodes:
+        parents = {p.name.lower() for p in node.parents if getattr(p, "name", None)}
+        if not (parents & _NON_EXECUTABLE_HTML_CONTAINERS):
+            return True, "ok"
+    return (
+        False,
+        "balise XSS confinée dans un conteneur HTML non exécutable (<textarea>/<title>/<style>)",
+    )
 
 
 def run(
@@ -185,6 +211,12 @@ def run(
                 exec_ok, exec_reason = is_executable_html_response(page)
                 if not exec_ok:
                     count_abstained(observations, "xss", probe_url, exec_reason)
+                    continue
+
+                # P4 — contexte DOM exécutable (hors <textarea>/<title>/texte brut) :
+                dom_ok, dom_reason = has_executable_xss_reflection(page.body, nonce)
+                if not dom_ok:
+                    count_abstained(observations, "xss", probe_url, dom_reason)
                     continue
 
                 results.append(

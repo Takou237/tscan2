@@ -534,6 +534,10 @@ Afin de réduire davantage les faux positifs sur les applications modernes (SPA,
   1. **Consommation de `waf_pages` ([fp_signatures.yaml](file:///knowledge/fp_signatures.yaml))** : `is_waf_block_page` dans `scan/checks.py` et `sentinel.py` détecte les pages de challenge/blocage WAF (en-tête `cf-mitigated: challenge`, marqueurs d'URL et de corps) pour éviter qu'un `200` de filtrage ne soit compté comme une ressource exposée ou une vulnérabilité.
   2. **Vérification du contexte exécutable XSS (`scan/detections/xss.py`)** : `is_executable_html_response` impose une abstention documentée lorsque la réflexion survient dans un `Content-Type` non exécutable (`application/json`, `text/plain`, etc.) ou avec `Content-Disposition: attachment`.
   3. **Sentinelle multi-préfixes (`scan/detections/sentinel.py`)** : calibration paresseuse par préfixe de chemin (`/api/...`, `/app/...`, racine `/`) pour capturer les soft-404 sectoriels sans multiplier les requêtes (une requête max par préfixe et par scan).
+- **Étape 2 — Similarité structurelle DOM, contexte XSS et cohérence technologique** :
+  1. **Normalisation dynamique et squelette DOM (`scan/checks.py`)** : `_normalize_dynamic_tokens` neutralise les UUID, horodatages, chaînes hexadécimales et grands nombres ; `_dom_skeleton` compare la séquence des balises HTML (`SequenceMatcher`) pour détecter les soft-404 même lorsque des jetons dynamiques varient.
+  2. **Analyse DOM du contexte XSS (`scan/detections/xss.py`)** : `has_executable_xss_reflection` vérifie via `BeautifulSoup` que la balise injectée est bien interprétée hors conteneur passif (`<textarea>`, `<title>`, `<style>`, `<noscript>`).
+  3. **Filtrage contextuel par pile technologique (`scan/tech_gating.py`)** : les constats `PROBABLE` manifestement contradictoires avec les technologies détectées (ex. alerte `.aspx`/`web.config` sur Apache+PHP) sont annotés et placés en `POTENTIAL_FALSE_POSITIVE` (`review_priority="low"`) sans suppression (**I4**, **I6**).
 
 ---
 
