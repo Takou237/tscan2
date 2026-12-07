@@ -51,8 +51,11 @@ jobs:
       - name: Check docs and version consistency (LOT-27)
         run: python scripts/check_docs_consistency.py
 
-      - name: Run pytest suite
-        run: pytest --junitxml=junit-${{ matrix.os }}-${{ matrix.python-version }}.xml
+      - name: Run pytest suite with coverage (LOT-25)
+        run: pytest --cov=tscan_core --cov=tscan_cli --cov=tscan_gui --cov-report=term-missing:skip-covered --cov-fail-under=60 --junitxml=junit-${{ matrix.os }}-${{ matrix.python-version }}.xml
+
+      - name: Run targeted mutation testing on tscan_core (LOT-25)
+        run: python scripts/mutation_check.py
 
       - name: Audit dependencies (ES-12)
         run: python -m pip_audit

@@ -22,6 +22,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "pytest-qt>=4.4",
     "ruff>=0.5",
     # ES-12 : contrôle des vulnérabilités des dépendances tierces (cf. script
     # `scripts/audit_deps.py` et la commande documentée dans le README).
@@ -50,6 +52,15 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src/tscan_core", "src/tscan_cli", "src/tscan_gui"]
+omit = ["*/__main__.py", "*/__entry__.py"]
+
+[tool.coverage.report]
+fail_under = 60
+skip_empty = true
+show_missing = true
 
 [tool.ruff]
 line-length = 100

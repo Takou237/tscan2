@@ -12,6 +12,11 @@ Version courante : **0.1.0** — première version complète du MVP.
 
 ## [Unreleased]
 
+### Ajouté — Phase D : LOT-25 (Couverture, mutation et E2E GUI)
+- **Tests GUI de bout en bout UC1–UC5 (`tests/test_gui_e2e_uc1_uc5.py`)** : automatisation headless (`pytest-qt` + `QT_QPA_PLATFORM=offscreen`) des 5 parcours utilisateur (liste/filtres/détail, correction I3, import/corrélation, scan actif sur labo, rapport HTML).
+- **Tests de mutation ciblés (`scripts/mutation_check.py`)** : 5 mutants critiques sur `status.py`, `correlation/scoring.py` et `risk/model.py` (5/5 tués).
+- **Couverture CI (`pyproject.toml`, `.github/workflows/ci.yml`)** : activation de `pytest-cov` avec seuil `--cov-fail-under=60` et exécution de `mutation_check.py`.
+
 ### Ajouté — Phase D : LOT-27 (Documentation, ADR et cohérence 0.3.0)
 - **Alignement de version `0.3.0`** : `tscan version` (`importlib.metadata`), `version_info.txt` et `installer/tscan.iss`.
 - **Architecture Decision Records (`docs/adr/`)** : index, modèle `0000-template.md` et ADR 0001 à 0003.
