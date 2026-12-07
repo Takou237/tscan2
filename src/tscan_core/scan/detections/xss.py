@@ -62,6 +62,29 @@ CATEGORY = "xss"
 RULE_XSS_ATTR = "RULE-XSS-ATTR-001"
 ATTR_SEVERITY = "info"
 
+_EXECUTABLE_CONTENT_TYPES = frozenset(
+    {
+        "text/html",
+        "application/xhtml+xml",
+        "image/svg+xml",
+        "text/xml",
+        "application/xml",
+    }
+)
+
+
+def is_executable_html_response(page: RootResponse) -> tuple[bool, str]:
+    """Vérifie que la réponse peut être interprétée comme du HTML/SVG exécutable par un navigateur."""
+    headers = {str(k).lower(): str(v) for k, v in (page.headers or {}).items()}
+    disp = headers.get("content-disposition", "").lower()
+    if "attachment" in disp:
+        return False, "Content-Disposition: attachment (réponse téléchargée, non exécutée)"
+
+    raw_ctype = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if raw_ctype and raw_ctype not in _EXECUTABLE_CONTENT_TYPES:
+        return False, f"Content-Type non exécutable ({raw_ctype}) : réflexion sans exécution XSS"
+    return True, "ok"
+
 
 def run(
     config: ScanConfig,
@@ -140,19 +163,28 @@ def run(
                     )
                     continue
 
-                # P2 — sentinelle anti soft-404 : une page générique qui
-                # réfléchit la querystring ne prouve pas une réflexion côté
-                # application.
-                if is_noise(page, calibration, calibration_token):
+                # P2 — sentinelle anti soft-404 (calibrée par préfixe de chemin) :
+                # une page générique ou un blocage WAF qui réfléchit la querystring
+                # ne prouve pas une réflexion côté application.
+                local_calib, local_token = get_calibration(
+                    config, client, observations, on_event, target_url=url
+                )
+                if is_noise(page, local_calib, local_token):
                     count_abstained(
                         observations,
                         "xss",
                         probe_url,
                         (
                             "réponse indiscernable de la sentinelle anti soft-404 "
-                            "(page générique du serveur) (P2)"
+                            "ou page de blocage WAF (P2)"
                         ),
                     )
+                    continue
+
+                # P3 — contexte Content-Type / Content-Disposition exécutable :
+                exec_ok, exec_reason = is_executable_html_response(page)
+                if not exec_ok:
+                    count_abstained(observations, "xss", probe_url, exec_reason)
                     continue
 
                 results.append(

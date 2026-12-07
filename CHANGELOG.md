@@ -12,6 +12,11 @@ Version courante : **0.1.0** — première version complète du MVP.
 
 ## [Unreleased]
 
+### Ajouté — Renforcement anti-faux-positifs (Étape 1)
+- **Consommation `waf_pages` (`checks.py`, `sentinel.py`)** : détection des pages de challenge/blocage WAF (`cf-mitigated`, marqueurs URL/corps de `knowledge/fp_signatures.yaml`) pour éviter les faux positifs d'exposition et de sondes actives.
+- **Contrôle `Content-Type` / `Content-Disposition` XSS (`xss.py`)** : abstention documentée si la réflexion est servie en `application/json`, `text/plain` ou `attachment`.
+- **Sentinelle multi-préfixes (`sentinel.py`)** : calibration sectorielle par préfixe de premier niveau (`/api`, `/app`, etc.) en plus de la racine (`tests/test_anti_fp_boost_step1.py`).
+
 ### Ajouté — Lots Phase A de la feuille de route (03/12/2026)
 
 - **LOT-08 — CI GitHub Actions** : workflow `.github/workflows/ci.yml` (matrice Windows/Ubuntu × Python 3.11/3.12/3.13, `ruff`, `pytest` en mode `QT_QPA_PLATFORM=offscreen`, `pip-audit`, `build`, artefacts et badge dans `README.md`).

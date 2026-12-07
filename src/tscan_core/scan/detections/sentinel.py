@@ -28,8 +28,10 @@ affiche que le contrôle négatif a bien fonctionné (ES-05).
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 from tscan_core.recon.client import ReconError, RootResponse, fetch_url
-from tscan_core.scan.checks import _is_generic_response, new_calibration_token
+from tscan_core.scan.checks import _is_generic_response, is_waf_block_page, new_calibration_token
 from tscan_core.scan.progress import notify
 
 # Clé d'observation : le dictionnaire de calibration est mis en cache dans
@@ -38,18 +40,30 @@ from tscan_core.scan.progress import notify
 # module (un scan = un processus) ; l'observation persistée (`recon_json`)
 # ne contient que `sentinelle_meta` (URL, statut, jeton).
 _OBS_KEY = "sentinelle"
-# Cache mémoire module (un scan = un processus) ; réinitialisé par scan via
-# `reset_calibration()` — sans cela, la calibration d'un scan précédent
-# (autre cible, autre serveur) fuiterait dans le scan courant.
-_MEMORY_CACHE: dict | None = None
+# Cache mémoire module indexé par préfixe de chemin (`""` pour la racine,
+# `"/api"` pour `/api/...`), réinitialisé par scan via `reset_calibration()`.
+_MEMORY_CACHE: dict[str, dict] = {}
 
 
 def reset_calibration() -> None:
     """Réinitialise le cache mémoire de la sentinelle (appelé au début de
-    chaque scan par l'orchestrateur : une calibration par scan, jamais
-    partagée entre deux scans)."""
+    chaque scan par l'orchestrateur : une calibration par préfixe et par scan)."""
     global _MEMORY_CACHE
-    _MEMORY_CACHE = None
+    _MEMORY_CACHE = {}
+
+
+def _prefix_for_url(config, target_url: str | None) -> str:
+    """Extrait le préfixe de premier niveau pour la calibration sectorielle."""
+    if not target_url:
+        return ""
+    base_path = urlparse(config.target).path.rstrip("/")
+    path = urlparse(target_url).path
+    if base_path and path.startswith(base_path):
+        path = path[len(base_path) :]
+    segments = [seg for seg in path.split("/") if seg]
+    if len(segments) <= 1:
+        return ""
+    return f"/{segments[0]}"
 
 
 def get_calibration(
@@ -57,59 +71,52 @@ def get_calibration(
     client,
     observations: dict,
     on_event=None,
+    *,
+    target_url: str | None = None,
 ) -> tuple[RootResponse | None, str | None]:
-    """Retourne la réponse du chemin-sentinelle et son jeton (une par scan).
+    """Retourne la réponse du chemin-sentinelle et son jeton (par préfixe).
 
-    Premier appel : GET vers ``/tscan-calib-<jeton>`` (jeton aléatoire) ;
-    appels suivants : lecture du cache mémoire, aucune requête
-    supplémentaire. Un échec réseau n'est pas fatal : la calibration vaut
-    ``(None, None)`` pour tout le reste du scan et les sondes restent
-    évaluées par leurs propres critères (même sémantique que l'orchestrateur
-    pour le BAC).
-
-    L'objet ``RootResponse`` n'est PAS sérialisable : il vit exclusivement
-    dans le cache mémoire module. Les observations persistées
-    (``recon_json``, ES-05) ne reçoivent que ``sentinelle_meta`` (URL,
-    statut, jeton) — du JSON pur, sans collision avec la clé ``sentinelle``
-    utilisée par la calibration BAC de l'orchestrateur.
+    Premier appel pour un préfixe : GET vers ``<prefix>/tscan-calib-<jeton>`` ;
+    appels suivants : lecture du cache mémoire, aucune requête supplémentaire.
     """
-    global _MEMORY_CACHE
-    if _MEMORY_CACHE is not None:
-        return _MEMORY_CACHE.get("response"), _MEMORY_CACHE.get("token")
+    prefix = _prefix_for_url(config, target_url)
+    if prefix in _MEMORY_CACHE:
+        cached = _MEMORY_CACHE[prefix]
+        return cached.get("response"), cached.get("token")
 
     base = config.target.rstrip("/")
     token = new_calibration_token()
-    url = f"{base}/tscan-calib-{token}"
+    url = f"{base}{prefix}/tscan-calib-{token}"
     try:
         page = fetch_url(client, url)
         notify(on_event, "detect", f"GET {url} -> {page.status_code} (sentinelle)", None)
     except ReconError as exc:
-        # Sentinelle indisponible : les sondes restent évaluées normalement,
-        # l'échec est tracé (ES-05) exactement comme pour le BAC. La
-        # calibration est considérée faite pour ce scan (une seule tentative).
         observations.setdefault("sondes", {})["sentinelle"] = str(exc)
-        observations["sentinelle_meta"] = {"url": url, "status_code": None, "token": token}
-        _MEMORY_CACHE = {"response": None, "token": token, "url": url}
+        meta = {"url": url, "status_code": None, "token": token, "prefix": prefix}
+        if not prefix:
+            observations["sentinelle_meta"] = meta
+        observations.setdefault("sentinelle_prefixes", {})[prefix or "/"] = meta
+        _MEMORY_CACHE[prefix] = {"response": None, "token": token, "url": url}
         notify(on_event, "detect", f"GET {url} -> échec ({exc})", None)
         return None, token
 
-    observations["sentinelle_meta"] = {
+    meta = {
         "url": url,
         "status_code": page.status_code,
         "token": token,
+        "prefix": prefix,
     }
-    _MEMORY_CACHE = {"response": page, "token": token, "url": url}
+    if not prefix:
+        observations["sentinelle_meta"] = meta
+    observations.setdefault("sentinelle_prefixes", {})[prefix or "/"] = meta
+    _MEMORY_CACHE[prefix] = {"response": page, "token": token, "url": url}
     return page, token
 
 
 def is_noise(probe: RootResponse, calibration: RootResponse | None, token: str | None) -> bool:
-    """Vrai si la réponse de la sonde est indiscernable du bruit de fond.
-
-    Délègue à ``checks.py::_is_generic_response`` (même sémantique que le
-    check `path_status` : réflexion du jeton, corps quasi identiques, mêmes
-    mots principaux). Sans calibration disponible, aucune sonde n'est
-    écartée par ce contrôle (on ne conclut pas dans l'autre sens non plus).
-    """
+    """Vrai si la réponse de la sonde est un blocage WAF ou indiscernable du bruit de fond."""
+    if is_waf_block_page(probe):
+        return True
     if calibration is None:
         return False
     return _is_generic_response(probe, calibration, token)

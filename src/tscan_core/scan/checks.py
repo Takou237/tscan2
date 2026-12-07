@@ -91,14 +91,50 @@ _AUTH_FALLBACK_MARKERS = (
     "oauth",
     "session",
 )
-_auth_category = get_category(load_fp_signatures(), _AUTH_CATEGORY_ID)
+_WAF_CATEGORY_ID = "waf_pages"
+_WAF_FALLBACK_MARKERS = (
+    "challenge",
+    "captcha",
+    "just-a-moment",
+    "checking-your-browser",
+    "attn",
+    "denied",
+    "accessdenied",
+)
+_WAF_BODY_MARKERS = (
+    "just a moment...",
+    "checking your browser before accessing",
+    "attention required! | cloudflare",
+    "cf-browser-verification",
+    "g-recaptcha",
+    "h-captcha",
+    "ray id:",
+)
+_fp_sigs = load_fp_signatures()
+_auth_category = get_category(_fp_sigs, _AUTH_CATEGORY_ID)
+_waf_category = get_category(_fp_sigs, _WAF_CATEGORY_ID)
 AUTH_PAGE_MARKERS = _auth_category.path_markers if _auth_category else _AUTH_FALLBACK_MARKERS
+WAF_PAGE_MARKERS = _waf_category.path_markers if _waf_category else _WAF_FALLBACK_MARKERS
 
 
 def _is_auth_page(path: str) -> bool:
     """Détecte qu'un chemin mène vers une page d'authentification."""
     lowered = (path or "").lower()
     return any(marker in lowered for marker in AUTH_PAGE_MARKERS)
+
+
+def is_waf_block_page(page: RootResponse) -> bool:
+    """Détecte une page de blocage WAF / anti-bot via `fp_signatures.yaml` (`waf_pages`)."""
+    headers = {str(k).lower(): str(v).lower() for k, v in (page.headers or {}).items()}
+    if headers.get("cf-mitigated") == "challenge":
+        return True
+    final_path = urlparse(page.final_url or "").path.lower()
+    if any(marker in final_path for marker in WAF_PAGE_MARKERS):
+        return True
+    body_lower = (page.body or "")[:8192].lower()
+    if any(marker in body_lower for marker in _WAF_BODY_MARKERS):
+        return True
+    return False
 
 
 def is_path_exposed(
@@ -136,6 +172,9 @@ def is_path_exposed(
     final_path = urlparse(page.final_url or "").path
     request_path = urlparse(page.request_url or "").path
     if final_path != request_path and _is_auth_page(final_path):
+        return False
+
+    if is_waf_block_page(page):
         return False
 
     # 200/204 : contrôle négatif. Si la réponse ressemble à celle obtenue

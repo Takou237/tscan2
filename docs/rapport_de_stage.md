@@ -526,6 +526,15 @@ corroboration ; l'apport démontré ici est la **disparition du faux positif ré
 transparence du bilan face au blocage. La mesure complète (avec crawl et corroboration ZAP)
 sera refaite après levée du filtrage anti-bot.
 
+### 9.6 Renforcement avancé du moteur anti-faux-positifs
+
+Afin de réduire davantage les faux positifs sur les applications modernes (SPA, API JSON, WAF) tout en préservant strictement les invariants **I4** (aucun verdict `false_positive` automatique), **I6** (filtrage non destructif) et **I7** (abstention documentée), le moteur a été renforcé par étapes :
+
+- **Étape 1 — Durcissement immédiat (signatures WAF, contexte HTTP et sentinelle sectorielle)** :
+  1. **Consommation de `waf_pages` ([fp_signatures.yaml](file:///knowledge/fp_signatures.yaml))** : `is_waf_block_page` dans `scan/checks.py` et `sentinel.py` détecte les pages de challenge/blocage WAF (en-tête `cf-mitigated: challenge`, marqueurs d'URL et de corps) pour éviter qu'un `200` de filtrage ne soit compté comme une ressource exposée ou une vulnérabilité.
+  2. **Vérification du contexte exécutable XSS (`scan/detections/xss.py`)** : `is_executable_html_response` impose une abstention documentée lorsque la réflexion survient dans un `Content-Type` non exécutable (`application/json`, `text/plain`, etc.) ou avec `Content-Disposition: attachment`.
+  3. **Sentinelle multi-préfixes (`scan/detections/sentinel.py`)** : calibration paresseuse par préfixe de chemin (`/api/...`, `/app/...`, racine `/`) pour capturer les soft-404 sectoriels sans multiplier les requêtes (une requête max par préfixe et par scan).
+
 ---
 
 ## 10. Démarche d'amélioration continue
