@@ -81,7 +81,7 @@
 
 ## Partie C — Validation globale & Packaging
 
-### [ ] Étape C1 — Recette complète & recompilation des exécutables
+### [x] Étape C1 — Recette complète & recompilation des exécutables
 - Exécuter `ruff check src tests scripts`, `scripts/check_docs_consistency.py`, `scripts/mutation_check.py`, et la suite complète `pytest -q`.
 - Recompiler `dist/tscan.exe` et `dist/tscan-gui.exe` via `.venv\Scripts\python.exe -m PyInstaller tscan.spec --clean --noconfirm`.
 - Mettre à jour `CHANGELOG.md` et `README.md` avec le bilan final des tests, puis **commit & push** sur `origin/main`.

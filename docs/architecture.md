@@ -275,7 +275,7 @@ Traduction structurelle des exigences du chapitre 9 du cahier des charges :
 
 ## 8. Tests et qualité
 
-**486 tests pytest verts** (suite complète exécutée le 09/12/2026), `ruff`
+**499 tests pytest verts** (suite complète exécutée le 09/12/2026), `ruff`
 propre sur `src/` et `tests/`. Organisation :
 
 - **Par module du cœur** : parseurs (`test_importer_*.py`), corrélation/matching

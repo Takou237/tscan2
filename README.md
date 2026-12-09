@@ -101,7 +101,7 @@ l'exécutable empaqueté.
 
 ## État de la suite de tests (09/12/2026)
 
-**488 tests pytest verts** (suite complète exécutée le 09/12/2026), `ruff` propre sur `src/` et `tests/`, audit des dépendances ES-12 vert, 5/5 mutants tués. Les tests couvrent les parseurs d'import (dont fuzzing Hypothesis), la corrélation, le scoring et le modèle de risque v2, les règles, les détections (actives et passives), la machine anti-faux-positifs (sentinelle, analyse différentielle, mémoire FP, tests qui forcent le faux positif), la confirmation/re-vérification, le reporting (HTML/Markdown/PDF/SARIF), la migration de données, la GUI (viewmodel + E2E headless UC1–UC5) et les intégrations de bout en bout (scénarios A et B).
+**499 tests pytest verts** (suite complète exécutée le 09/12/2026), `ruff` propre sur `src/` et `tests/`, audit des dépendances ES-12 vert, 5/5 mutants tués. Les tests couvrent les parseurs d'import (dont fuzzing Hypothesis), la corrélation, le scoring et le modèle de risque v2, les règles, les détections (actives, passives, non-GET en mode `--unsafe`), la machine anti-faux-positifs (sentinelle, analyse différentielle, mémoire FP, tests qui forcent le faux positif), l'AJAX Spider (Playwright), la confirmation/re-vérification, le reporting (HTML/Markdown/PDF/SARIF), la migration de données, la GUI (viewmodel + E2E headless UC1–UC5 + workbench ZAP) et les intégrations de bout en bout (scénarios A et B).
 
 ## Correctifs et ajouts confirmés (début semaine 11, 28/08/2026)
 

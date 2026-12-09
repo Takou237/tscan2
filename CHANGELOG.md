@@ -14,13 +14,14 @@ Version courante : **0.3.0** — Phases A (0.2.0), B (0.3.0) et D livrées.
 
 ## [0.3.0] - 2026-12-09
 
-### Ajouté — AJAX Spider & Scan actif avancé (en cours)
+### Ajouté — AJAX Spider & Scan actif avancé
 - **Étape A1 (`src/tscan_core/scan/config.py`, `src/tscan_core/scan/ajax_spider.py`)** : options `ajax_spider`, `ajax_max_pages`, `ajax_timeout_ms` dans `ScanConfig` et moteur Playwright headless GET-only avec respect de `ScopePolicy`, `ScanInterrupt` et repli gracieux hors-ligne (`tests/test_ajax_spider.py`).
 - **Étape A2 (`src/tscan_core/scan/orchestrator.py`)** : intégration de `run_ajax_spider` après le crawl statique, fusion dédupliquée des URLs SPA/XHR dans `pages`, journalisation dans `recon_observations["ajax_spider"]` et point de reprise `checkpoint` (`tests/test_ajax_spider.py`).
 - **Étape A3 (`src/tscan_cli/main.py`, `src/tscan_gui/workbench.py`, `src/tscan_gui/dialogs.py`, `src/tscan_gui/main.py`)** : options CLI `--ajax-spider` / `--ajax-max-pages` et cases à cocher GUI dans *Scan actif rapide* et *Options avancées* (`tests/test_gui_zap_workbench.py`).
 - **Étape B1 (`src/tscan_core/scan/config.py`, `src/tscan_core/scan/orchestrator.py`)** : garde-fous ES-01 / ES-03 pour `safe_mode=False` (`unsafe_confirmed=True` et `authorized=True` requis), `ScopePolicy` strict imposé par défaut, traçage dans `Scan.safe_mode` et `recon_observations["unsafe_mode"]` (`tests/test_unsafe_scan_guardrails.py`).
 - **Étape B2 (`src/tscan_core/scan/detections/unsafe_forms.py`, `src/tscan_core/scan/detections/__init__.py`)** : sondes actives non-GET (`POST` formulaires pour CSRF actif / XSS / SQLi error-based et sondes `PUT`/`DELETE`) exécutées uniquement si `safe_mode=False` et `unsafe_confirmed=True`, sous contrôle `ScopePolicy` et journalisées dans `RequestHistory` (`tests/test_unsafe_scan_probes.py`).
 - **Étape B3 (`src/tscan_cli/main.py`, `src/tscan_gui/workbench.py`, `src/tscan_gui/dialogs.py`, `src/tscan_gui/main.py`, `src/tscan_core/reporting/`)** : options CLI `--unsafe` + `--confirm-unsafe`, cases à cocher GUI avec double confirmation ES-03, et bandeau d'avertissement ES-03 dans les rapports HTML/Markdown (`tests/test_gui_zap_workbench.py`, `tests/test_unsafe_scan_guardrails.py`).
+- **Étape C1 (Recette & Packaging 0.3.0)** : 499 tests `pytest` verts, `ruff` propre, `check_docs_consistency.py` OK, 5/5 mutants tués (`mutation_check.py`), exécutables `dist/tscan.exe` et `dist/tscan-gui.exe` recompilés.
 
 ### Amélioré — Interface graphique inspirée d'OWASP ZAP (`tscan_gui`)
 - **Disposition 3 zones (`src/tscan_gui/main.py`, `src/tscan_gui/workbench.py`, `src/tscan_gui/theme.py`, `src/tscan_gui/viewmodel.py`)** :
