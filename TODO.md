@@ -6,7 +6,7 @@
 
 ## Partie A — AJAX Spider (Playwright, optionnel)
 
-### [ ] Étape A1 — Configuration & moteur `ajax_spider`
+### [x] Étape A1 — Configuration & moteur `ajax_spider`
 - **Objectif :** Permettre l'exploration des applications SPA / rendues en JavaScript (React, Vue, Angular, Next.js) via Playwright tout en préservant le fonctionnement léger hors-ligne par défaut.
 - **Fichiers à modifier / créer :**
   - `src/tscan_core/scan/config.py` :

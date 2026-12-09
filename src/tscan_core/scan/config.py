@@ -131,6 +131,9 @@ class ScanConfig:
     crawl_max_pages: int | None = DEFAULT_CRAWL_MAX_PAGES
     crawl_max_depth: int | None = None
     crawl_max_duration: int | None = None
+    ajax_spider: bool = False
+    ajax_max_pages: int = 20
+    ajax_timeout_ms: int = 10000
 
     def __post_init__(self) -> None:
         normalized = validate_target(self.target)
@@ -146,6 +149,10 @@ class ScanConfig:
             raise ScanConfigError("crawl_max_depth doit être ≥ 0 (0 = racine seule) ou None.")
         if self.crawl_max_duration is not None and self.crawl_max_duration < 1:
             raise ScanConfigError("crawl_max_duration doit être ≥ 1 seconde (ou None).")
+        if self.ajax_max_pages < 1:
+            raise ScanConfigError("ajax_max_pages doit être ≥ 1.")
+        if self.ajax_timeout_ms < 500:
+            raise ScanConfigError("ajax_timeout_ms doit être ≥ 500 ms.")
         unknown = self.allowed_tests - TEST_TYPES
         if unknown:
             raise ScanConfigError(
@@ -180,6 +187,9 @@ class ScanConfig:
                 "crawl_max_pages": self.crawl_max_pages,
                 "crawl_max_depth": self.crawl_max_depth,
                 "crawl_max_duration": self.crawl_max_duration,
+                "ajax_spider": self.ajax_spider,
+                "ajax_max_pages": self.ajax_max_pages,
+                "ajax_timeout_ms": self.ajax_timeout_ms,
                 "engagement_id": self.engagement_id,
                 "target_id": self.target_id,
                 "auth_profile": self.auth_profile,
