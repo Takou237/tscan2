@@ -23,6 +23,14 @@ def render_markdown(report: Report) -> str:
         f"- {t('report.generated_at', lang=lang)} : {report.generated_at}",
         f"- {t('report.total_findings', lang=lang)} : {report.total_findings} ({len(report.targets)} {t('report.target_section', lang=lang).lower()}(s))",
         "",
+    ]
+    if getattr(report, "has_unsafe_scans", False):
+        lines += [
+            "> **⚠ Avertissement (ES-03) :** Ce rapport inclut au moins un scan exécuté en mode "
+            "potentiellement destructif (`safe_mode=False`, requêtes POST/PUT/DELETE autorisées dans le périmètre).",
+            "",
+        ]
+    lines += [
         f"## {t('report.executive_summary', lang=lang)}",
         "",
         f"### {t('report.by_severity', lang=lang)}",

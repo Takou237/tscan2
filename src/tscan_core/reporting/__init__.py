@@ -137,6 +137,7 @@ class Report:
     overall_status_counts: dict[str, int] = field(default_factory=dict)
     fp_stats: list[dict] = field(default_factory=list)
     lang: str = "fr"
+    has_unsafe_scans: bool = False
 
 
 def _severity_bucket(severity: str) -> str:
@@ -265,6 +266,16 @@ def generate_report(
 
     from tscan_core.i18n import get_language
 
+    has_unsafe = any(
+        (f.scan is not None and not getattr(f.scan, "safe_mode", True))
+        for f in findings
+    )
+    if not has_unsafe:
+        scan_q = session.query(_Scan).filter(_Scan.safe_mode.is_(False))
+        if target is not None:
+            scan_q = scan_q.filter(_Scan.target == target)
+        has_unsafe = scan_q.first() is not None
+
     return Report(
         generated_at=datetime.now(UTC).isoformat(timespec="seconds"),
         targets=report_targets,
@@ -273,6 +284,7 @@ def generate_report(
         overall_status_counts=overall_status,
         fp_stats=fp_stats,
         lang=(lang or get_language()).lower(),
+        has_unsafe_scans=has_unsafe,
     )
 
 

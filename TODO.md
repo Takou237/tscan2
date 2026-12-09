@@ -67,7 +67,7 @@
   - `tests/test_unsafe_scan_probes.py` : tests sur serveur HTTP local simulé vérifiant que les sondes non-GET ne partent **jamais** en `safe_mode=True` et fonctionnent en `safe_mode=False`.
 - **Documentation :** mettre à jour `CHANGELOG.md`, `README.md` (compteurs via `check_docs_consistency.py`), `docs/architecture.md`.
 
-### [ ] Étape B3 — Interfaces CLI, GUI & Rapports
+### [x] Étape B3 — Interfaces CLI, GUI & Rapports
 - **Objectif :** Permettre le déclenchement contrôlé depuis la CLI/GUI et tracer clairement le mode dans les rapports.
 - **Fichiers à modifier / créer :**
   - `src/tscan_cli/main.py` : ajouter `--unsafe` + `--confirm-unsafe` (avec avertissement ES-03) sur `tscan scan`.

@@ -105,9 +105,19 @@ td {{ background-color: #e8e8e8; }}
 
 def render_html(report: Report) -> str:
     """Rend un rapport au format HTML de style ZAP (RF-29, parité ZAP)."""
+    unsafe_banner = ""
+    if getattr(report, "has_unsafe_scans", False):
+        unsafe_banner = (
+            '<div style="border:2px solid #d93025;background:#fdecea;color:#8a1f17;'
+            'padding:10px 14px;margin:12px 0;border-radius:4px;">'
+            "<strong>⚠ Avertissement (ES-03) :</strong> Ce rapport inclut au moins un scan "
+            "exécuté en mode potentiellement destructif (<code>safe_mode=False</code>, "
+            "requêtes POST/PUT/DELETE autorisées dans le périmètre)."
+            "</div>\n"
+        )
     site_blocks = "\n".join(_render_site(rt, report) for rt in report.targets)
     stats_block = _render_fp_stats_html(report)
-    return _TEMPLATE.format(site_blocks=site_blocks + stats_block)
+    return _TEMPLATE.format(site_blocks=unsafe_banner + site_blocks + stats_block)
 
 
 def _render_fp_stats_html(report: Report) -> str:

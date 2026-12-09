@@ -69,3 +69,43 @@ def test_orchestrator_enforces_scope_and_logs_unsafe_mode(monkeypatch, tmp_path)
         assert scan_row is not None
         assert scan_row.safe_mode is False
     eng.dispose()
+
+
+def test_cli_unsafe_requires_confirm_and_reports_banner(tmp_path) -> None:
+    from typer.testing import CliRunner
+
+    from tscan_cli.main import app
+    from tscan_core.models import ScanType
+    from tscan_core.reporting import generate_report
+    from tscan_core.reporting.render_html import render_html
+    from tscan_core.reporting.render_markdown import render_markdown
+
+    runner = CliRunner()
+    res = runner.invoke(
+        app,
+        ["scan", "http://127.0.0.1:8098/", "--authorized", "--unsafe"],
+    )
+    assert res.exit_code != 0
+    assert "ES-01 / ES-03" in res.output
+
+    db_file = tmp_path / "report_unsafe.db"
+    eng = get_engine(db_file)
+    init_db(eng)
+    with get_session(eng) as session:
+        session.add(
+            Scan(
+                scan_type=ScanType.ACTIVE_SCAN,
+                source="tscan_engine",
+                target="http://127.0.0.1:8098/",
+                authorized=True,
+                safe_mode=False,
+            )
+        )
+        session.commit()
+        report = generate_report(session)
+        assert report.has_unsafe_scans is True
+        md = render_markdown(report)
+        html = render_html(report)
+        assert "Avertissement (ES-03)" in md
+        assert "Avertissement (ES-03)" in html
+    eng.dispose()

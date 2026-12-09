@@ -1069,6 +1069,14 @@ def scan_command(
         int,
         typer.Option("--ajax-max-pages", help="Nombre maximal de pages explorées par l'AJAX Spider (défaut : 20)."),
     ] = 20,
+    unsafe: Annotated[
+        bool,
+        typer.Option("--unsafe", help="Activer le mode potentiellement destructif (POST/PUT/DELETE, ES-03). Exige --confirm-unsafe."),
+    ] = False,
+    confirm_unsafe: Annotated[
+        bool,
+        typer.Option("--confirm-unsafe", help="Confirmation explicite requise avec --unsafe (ES-03)."),
+    ] = False,
 ) -> None:
     """Lance un scan actif autorisé (RF-15 à RF-23).
 
@@ -1112,6 +1120,9 @@ def scan_command(
         if ajax_spider:
             config_kwargs["ajax_spider"] = True
             config_kwargs["ajax_max_pages"] = ajax_max_pages
+        if unsafe:
+            config_kwargs["safe_mode"] = False
+            config_kwargs["unsafe_confirmed"] = confirm_unsafe
         config = ScanConfig(**config_kwargs)
     except ScanConfigError as exc:
         typer.echo(f"Erreur : {exc}", err=True)

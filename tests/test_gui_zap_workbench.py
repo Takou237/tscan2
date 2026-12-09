@@ -136,4 +136,27 @@ def test_quick_start_panel_switches_and_enforces_authorization(
     assert cfg.crawl_max_pages is None
     assert cfg.ajax_spider is True
     assert "headers" in cfg.allowed_tests
+
+    # Mode unsafe : refus si l'utilisateur annule la double confirmation ES-03
+    from PySide6.QtWidgets import QMessageBox
+
+    captured.clear()
+    win.quick_panel.unsafe_mode_check.setChecked(True)
+    monkeypatch.setattr(
+        "tscan_gui.main.QMessageBox.warning",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.No,
+    )
+    win.quick_panel._emit_scan()
+    assert captured == []
+
+    # Mode unsafe : accepté si l'utilisateur confirme Yes
+    monkeypatch.setattr(
+        "tscan_gui.main.QMessageBox.warning",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.Yes,
+    )
+    win.quick_panel._emit_scan()
+    assert len(captured) == 1
+    cfg_unsafe = ScanConfig(**captured[0])
+    assert cfg_unsafe.safe_mode is False
+    assert cfg_unsafe.unsafe_confirmed is True
     win.close()

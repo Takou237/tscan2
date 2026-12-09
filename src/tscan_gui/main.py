@@ -634,11 +634,28 @@ class MainWindow(QMainWindow):
                 "Cochez la case confirmant votre autorisation explicite avant de lancer le scan.",
             )
             return
+        unsafe_mode = bool(params.get("unsafe_mode", False))
+        unsafe_confirmed = False
+        if unsafe_mode:
+            answer = QMessageBox.warning(
+                self,
+                "Confirmation mode potentiellement destructif (ES-03)",
+                "Le mode potentiellement destructif envoie des requêtes POST, PUT et DELETE "
+                "pouvant créer ou modifier des données sur la cible.\n\n"
+                "Confirmez-vous disposer d'une autorisation écrite pour un test actif complet ?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            unsafe_confirmed = True
+
         max_pages = params.get("max_pages", 40)
         kwargs: dict = {
             "target": params["target"],
             "authorized": True,
-            "safe_mode": True,
+            "safe_mode": not unsafe_mode,
+            "unsafe_confirmed": unsafe_confirmed,
             "max_depth": 2,
             "crawl_max_pages": max_pages if max_pages and max_pages > 0 else None,
             "ajax_spider": bool(params.get("ajax_spider", False)),

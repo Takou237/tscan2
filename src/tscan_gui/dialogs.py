@@ -154,6 +154,11 @@ class ScanDialog(QDialog):
         )
         form.addRow(self.ajax_spider)
 
+        self.unsafe_mode = QCheckBox(
+            "Mode potentiellement destructif : POST / PUT / DELETE (ES-03)"
+        )
+        form.addRow(self.unsafe_mode)
+
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
@@ -173,6 +178,18 @@ class ScanDialog(QDialog):
                 "Confirmez explicitement que la cible est autorisée avant de scanner.",
             )
             return
+        if self.unsafe_mode.isChecked():
+            answer = QMessageBox.warning(
+                self,
+                "Confirmation mode potentiellement destructif (ES-03)",
+                "Le mode potentiellement destructif envoie des requêtes POST, PUT et DELETE "
+                "pouvant créer ou modifier des données sur la cible.\n\n"
+                "Confirmez-vous disposer d'une autorisation écrite pour un test actif complet ?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         self.accept()
 
     def config_kwargs(self) -> dict:
@@ -195,6 +212,9 @@ class ScanDialog(QDialog):
             kwargs["auth_profile"] = auth_name
         if self.ajax_spider.isChecked():
             kwargs["ajax_spider"] = True
+        if self.unsafe_mode.isChecked():
+            kwargs["safe_mode"] = False
+            kwargs["unsafe_confirmed"] = True
         return kwargs
 class CorrelateDialog(QDialog):
     """Corrélation des résultats importés : cible optionnelle et ré-observation

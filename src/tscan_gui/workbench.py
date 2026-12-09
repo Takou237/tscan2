@@ -250,6 +250,11 @@ class QuickStartPanel(QWidget):
         )
         form.addRow("", self.ajax_spider_check)
 
+        self.unsafe_mode_check = QCheckBox(
+            "Mode potentiellement destructif : requêtes POST / PUT / DELETE (ES-03)"
+        )
+        form.addRow("", self.unsafe_mode_check)
+
         self.authorized_check = QCheckBox(
             "Je confirme disposer d'une autorisation explicite pour tester cette cible (ES-01)"
         )
@@ -325,6 +330,7 @@ class QuickStartPanel(QWidget):
                 "tests_text": tests,
                 "max_pages": self.max_pages_spin.value(),
                 "ajax_spider": self.ajax_spider_check.isChecked(),
+                "unsafe_mode": self.unsafe_mode_check.isChecked(),
             }
         )
 
