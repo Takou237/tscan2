@@ -455,6 +455,41 @@ def run_recon_scan(
                 observations["crawl_error"] = str(exc)
                 notify(on_event, "crawl", f"Crawl interrompu : {exc}", None)
 
+    if config.ajax_spider and not interrupt.is_set() and "ajax_spider" not in ckpt.completed_stages:
+        from tscan_core.scan.ajax_spider import run_ajax_spider
+
+        ajax_depth = config.crawl_max_depth if config.crawl_max_depth is not None else config.max_depth
+        ajax_outcome = run_ajax_spider(
+            config.target,
+            max_pages=config.ajax_max_pages,
+            max_depth=ajax_depth,
+            max_duration_seconds=config.crawl_max_duration,
+            timeout_ms=config.ajax_timeout_ms,
+            verify_tls=config.verify_tls,
+            scope_policy=scope_policy,
+            on_event=on_event,
+            on_request=on_request,
+            interrupt=interrupt,
+            started_at=started_at,
+        )
+        added_ajax = 0
+        for url, resp in ajax_outcome.pages.items():
+            if url not in pages:
+                pages[url] = resp
+                added_ajax += 1
+        observations["ajax_spider"] = {
+            "available": ajax_outcome.available,
+            "pages_found": len(ajax_outcome.pages),
+            "added_pages": added_ajax,
+            "xhr_urls": list(ajax_outcome.xhr_urls),
+            "skipped_reason": ajax_outcome.skipped_reason,
+        }
+        observations.setdefault("crawl_stats", {})["pages_found"] = len(pages)
+        if not interrupt.is_set():
+            save_checkpoint(
+                session, scan, observations, "ajax_spider", crawled_urls=list(pages.keys())
+            )
+
     # Un crawl stoppé manuellement (ScanInterrupt) arrête proprement le scan
     # avant les détections : les pages déjà crawleurs restent analysées.
     interrupted = interrupt.is_set()

@@ -20,7 +20,7 @@
   - `tests/test_ajax_spider.py` : tests unitaires (périmètre, interruption, repli si Playwright absent, extraction DOM/XHR avec mock).
 - **Documentation :** mettre à jour `CHANGELOG.md` et `docs/architecture.md`.
 
-### [ ] Étape A2 — Intégration dans l'orchestrateur & reprise sur checkpoint
+### [x] Étape A2 — Intégration dans l'orchestrateur & reprise sur checkpoint
 - **Objectif :** Fusionner les pages et formulaires découverts par l'AJAX Spider dans le pipeline de scan actif.
 - **Fichiers à modifier / créer :**
   - `src/tscan_core/scan/orchestrator.py` :

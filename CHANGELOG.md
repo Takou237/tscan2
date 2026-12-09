@@ -16,6 +16,7 @@ Version courante : **0.3.0** — Phases A (0.2.0), B (0.3.0) et D livrées.
 
 ### Ajouté — AJAX Spider & Scan actif avancé (en cours)
 - **Étape A1 (`src/tscan_core/scan/config.py`, `src/tscan_core/scan/ajax_spider.py`)** : options `ajax_spider`, `ajax_max_pages`, `ajax_timeout_ms` dans `ScanConfig` et moteur Playwright headless GET-only avec respect de `ScopePolicy`, `ScanInterrupt` et repli gracieux hors-ligne (`tests/test_ajax_spider.py`).
+- **Étape A2 (`src/tscan_core/scan/orchestrator.py`)** : intégration de `run_ajax_spider` après le crawl statique, fusion dédupliquée des URLs SPA/XHR dans `pages`, journalisation dans `recon_observations["ajax_spider"]` et point de reprise `checkpoint` (`tests/test_ajax_spider.py`).
 
 ### Amélioré — Interface graphique inspirée d'OWASP ZAP (`tscan_gui`)
 - **Disposition 3 zones (`src/tscan_gui/main.py`, `src/tscan_gui/workbench.py`, `src/tscan_gui/theme.py`, `src/tscan_gui/viewmodel.py`)** :

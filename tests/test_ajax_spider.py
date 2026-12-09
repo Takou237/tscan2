@@ -169,3 +169,63 @@ def test_ajax_spider_respects_interrupt(monkeypatch) -> None:
     )
     assert outcome.available is True
     assert outcome.pages == {}
+
+
+def test_orchestrator_integrates_ajax_spider_and_checkpoint(monkeypatch, tmp_path) -> None:
+    import httpx
+
+    from tscan_core.db import get_engine, get_session, init_db
+    from tscan_core.models import Scan
+    from tscan_core.scan import orchestrator
+
+    routes = {
+        "http://127.0.0.1:8099/": (
+            "<html><body><div id='spa'>app</div></body></html>",
+            ["/spa-route"],
+            [("GET", "http://127.0.0.1:8099/api/items")],
+        ),
+        "http://127.0.0.1:8099/spa-route": (
+            "<html><body><h1>SPA Route</h1></body></html>",
+            [],
+            [],
+        ),
+        "http://127.0.0.1:8099/api/items": ('{"items":[]}', [], []),
+    }
+    fake_page = _FakePage(routes)
+    monkeypatch.setattr(ajax_spider, "_load_playwright", lambda: (lambda: _FakePlaywrightCM(fake_page)))
+
+    def _http_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/":
+            return httpx.Response(200, html="<html><body><div id='spa'>app</div></body></html>")
+        return httpx.Response(404, text="")
+
+    transport = httpx.MockTransport(_http_handler)
+    orig_client = httpx.Client
+
+    def _patched_client(*args, **kwargs):
+        kwargs["transport"] = transport
+        return orig_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", _patched_client)
+
+    db_file = tmp_path / "ajax_orch.db"
+    eng = get_engine(db_file)
+    init_db(eng)
+    with get_session(eng) as session:
+        cfg = ScanConfig(
+            target="http://127.0.0.1:8099/",
+            authorized=True,
+            allowed_tests=frozenset({"recon"}),
+            ajax_spider=True,
+            ajax_max_pages=5,
+        )
+        outcome = orchestrator.run_recon_scan(session, cfg)
+        assert outcome.recon_observations["ajax_spider"]["available"] is True
+        assert outcome.recon_observations["ajax_spider"]["pages_found"] >= 2
+        assert "http://127.0.0.1:8099/api/items" in outcome.recon_observations["ajax_spider"]["xhr_urls"]
+        scan_row = session.get(Scan, outcome.scan_id)
+        assert scan_row is not None
+        recon_data = json.loads(scan_row.recon_json)
+        assert "ajax_spider" in recon_data["checkpoint"]["completed_stages"]
+        assert "http://127.0.0.1:8099/spa-route" in recon_data["checkpoint"]["crawled_urls"]
+    eng.dispose()
