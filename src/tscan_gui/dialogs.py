@@ -149,6 +149,11 @@ class ScanDialog(QDialog):
         self.auth_combo.setToolTip("Limites : MFA et CAPTCHA ne sont pas pris en charge (LOT-10).")
         form.addRow("Profil d'authentification :", self.auth_combo)
 
+        self.ajax_spider = QCheckBox(
+            "Utiliser l'AJAX Spider (Playwright — rendu JavaScript / SPA)"
+        )
+        form.addRow(self.ajax_spider)
+
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._on_accept)
         buttons.rejected.connect(self.reject)
@@ -188,6 +193,8 @@ class ScanDialog(QDialog):
         auth_name = self.auth_combo.currentData()
         if auth_name:
             kwargs["auth_profile"] = auth_name
+        if self.ajax_spider.isChecked():
+            kwargs["ajax_spider"] = True
         return kwargs
 class CorrelateDialog(QDialog):
     """Corrélation des résultats importés : cible optionnelle et ré-observation

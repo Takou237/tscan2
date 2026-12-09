@@ -30,7 +30,7 @@
   - `tests/test_ajax_spider.py` & `tests/test_scan_checkpoint_resume.py` : tests d'intégration orchestrateur + checkpoint.
 - **Documentation :** mettre à jour `CHANGELOG.md` et `docs/architecture.md`.
 
-### [ ] Étape A3 — Interfaces CLI & GUI (ZAP Workbench)
+### [x] Étape A3 — Interfaces CLI & GUI (ZAP Workbench)
 - **Objectif :** Exposer l'option AJAX Spider dans la CLI et dans l'interface graphique inspirée d'OWASP ZAP.
 - **Fichiers à modifier / créer :**
   - `src/tscan_cli/main.py` : ajouter `--ajax-spider` et `--ajax-max-pages` sur `tscan scan`.

@@ -127,11 +127,13 @@ def test_quick_start_panel_switches_and_enforces_authorization(
     captured: list[dict] = []
     monkeypatch.setattr(win, "_start_scan", lambda kw: captured.append(kw))
     win.quick_panel.authorized_check.setChecked(True)
+    win.quick_panel.ajax_spider_check.setChecked(True)
     win.quick_panel.max_pages_spin.setValue(0)  # 0 = Illimité -> None
     win.quick_panel.preset_combo.setCurrentIndex(1)  # Profil restreint
     win.quick_panel._emit_scan()
     assert len(captured) == 1
     cfg = ScanConfig(**captured[0])
     assert cfg.crawl_max_pages is None
+    assert cfg.ajax_spider is True
     assert "headers" in cfg.allowed_tests
     win.close()

@@ -1061,6 +1061,14 @@ def scan_command(
         float,
         typer.Option("--delay", help="Délai en secondes entre chaque requête envoyée à la cible (limitation de débit, évite les timeouts)."),
     ] = 0.05,
+    ajax_spider: Annotated[
+        bool,
+        typer.Option("--ajax-spider", help="Activer l'AJAX Spider (Playwright Chromium headless) pour explorer les SPA / routes JavaScript."),
+    ] = False,
+    ajax_max_pages: Annotated[
+        int,
+        typer.Option("--ajax-max-pages", help="Nombre maximal de pages explorées par l'AJAX Spider (défaut : 20)."),
+    ] = 20,
 ) -> None:
     """Lance un scan actif autorisé (RF-15 à RF-23).
 
@@ -1101,6 +1109,9 @@ def scan_command(
             config_kwargs["crawl_max_pages"] = max_pages if max_pages > 0 else None
         if allowed_tests is not None:
             config_kwargs["allowed_tests"] = allowed_tests
+        if ajax_spider:
+            config_kwargs["ajax_spider"] = True
+            config_kwargs["ajax_max_pages"] = ajax_max_pages
         config = ScanConfig(**config_kwargs)
     except ScanConfigError as exc:
         typer.echo(f"Erreur : {exc}", err=True)

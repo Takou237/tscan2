@@ -641,6 +641,7 @@ class MainWindow(QMainWindow):
             "safe_mode": True,
             "max_depth": 2,
             "crawl_max_pages": max_pages if max_pages and max_pages > 0 else None,
+            "ajax_spider": bool(params.get("ajax_spider", False)),
         }
         tests_text = params.get("tests_text")
         if isinstance(tests_text, str) and tests_text.strip():

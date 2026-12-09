@@ -245,6 +245,11 @@ class QuickStartPanel(QWidget):
         self.max_pages_spin.setSpecialValueText("Illimité")
         form.addRow("Pages max (crawl) :", self.max_pages_spin)
 
+        self.ajax_spider_check = QCheckBox(
+            "Utiliser l'AJAX Spider (Playwright — rendu JavaScript / SPA)"
+        )
+        form.addRow("", self.ajax_spider_check)
+
         self.authorized_check = QCheckBox(
             "Je confirme disposer d'une autorisation explicite pour tester cette cible (ES-01)"
         )
@@ -319,6 +324,7 @@ class QuickStartPanel(QWidget):
                 "authorized": self.authorized_check.isChecked(),
                 "tests_text": tests,
                 "max_pages": self.max_pages_spin.value(),
+                "ajax_spider": self.ajax_spider_check.isChecked(),
             }
         )
 
