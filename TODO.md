@@ -55,7 +55,7 @@
   - `tests/test_unsafe_scan_guardrails.py` : tests de blocage si `unsafe_confirmed=False` ou `authorized=False` ou hors périmètre.
 - **Documentation :** mettre à jour `CHANGELOG.md` et `docs/architecture.md`.
 
-### [ ] Étape B2 — Sondes actives non-GET (`POST` / `PUT` / `DELETE`) & règles YAML
+### [x] Étape B2 — Sondes actives non-GET (`POST` / `PUT` / `DELETE`) & règles YAML
 - **Objectif :** Ajouter des vérifications actives sur formulaires `POST` et méthodes HTTP modifiant l'état lorsque `not config.safe_mode`.
 - **Fichiers à modifier / créer :**
   - `src/tscan_core/scan/detections/unsafe_forms.py` :

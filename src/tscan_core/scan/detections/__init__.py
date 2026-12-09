@@ -450,6 +450,10 @@ def run_active_detections(
     if "zap-passives" in allowed:
         notify(on_event, "detect", "Parité ZAP : alertes passives (cache, en-têtes, HTML, authentification)…", 86)
         _commit(zap_passive.run(config, client, root, observations, started_at, pages, on_event))
+    if not config.safe_mode and config.unsafe_confirmed:
+        notify(on_event, "detect", "Sondes actives non-GET (mode potentiellement destructif)…", 89)
+        _commit(unsafe_forms.run(config, client, root, observations, started_at, pages, on_event))
+        check_deadline(config, started_at)
 
     return findings
 
@@ -479,6 +483,7 @@ from . import (  # noqa: E402 - imports différés, cf. commentaire ci-dessus
     ssti,
     timestamp,
     tls_weak,
+    unsafe_forms,
     waf,
     weak_hash,
     xdomain_js,
