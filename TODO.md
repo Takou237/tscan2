@@ -44,7 +44,7 @@
 
 ## Partie B — Mode de scan potentiellement destructif (`safe_mode=False`)
 
-### [ ] Étape B1 — Garde-fous ES-01 / ES-03 & configuration
+### [x] Étape B1 — Garde-fous ES-01 / ES-03 & configuration
 - **Objectif :** Encadrer strictement le mode non-GET (`safe_mode=False`) pour empêcher tout déclenchement accidentel ou hors périmètre.
 - **Fichiers à modifier / créer :**
   - `src/tscan_core/scan/config.py` :

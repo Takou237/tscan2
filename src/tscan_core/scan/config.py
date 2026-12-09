@@ -113,6 +113,7 @@ class ScanConfig:
     max_duration_seconds: int | None = None
     allowed_tests: frozenset[str] = field(default_factory=lambda: DEFAULT_ALLOWED_TESTS)
     safe_mode: bool = True
+    unsafe_confirmed: bool = False
     verify_tls: bool = True
     engagement_id: int | None = None
     target_id: int | None = None
@@ -153,6 +154,11 @@ class ScanConfig:
             raise ScanConfigError("ajax_max_pages doit être ≥ 1.")
         if self.ajax_timeout_ms < 500:
             raise ScanConfigError("ajax_timeout_ms doit être ≥ 500 ms.")
+        if not self.safe_mode and not (self.authorized and self.unsafe_confirmed):
+            raise ScanConfigError(
+                "Mode potentiellement destructif (safe_mode=False) refusé : "
+                "authorized=True et unsafe_confirmed=True sont requis (ES-01 / ES-03)."
+            )
         unknown = self.allowed_tests - TEST_TYPES
         if unknown:
             raise ScanConfigError(
@@ -183,6 +189,7 @@ class ScanConfig:
                 "max_duration_seconds": self.max_duration_seconds,
                 "allowed_tests": sorted(self.allowed_tests),
                 "safe_mode": self.safe_mode,
+                "unsafe_confirmed": self.unsafe_confirmed,
                 "verify_tls": self.verify_tls,
                 "crawl_max_pages": self.crawl_max_pages,
                 "crawl_max_depth": self.crawl_max_depth,

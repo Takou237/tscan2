@@ -173,12 +173,14 @@ def run_recon_scan(
             f"{config.target!r} (ES-01). Utilisez --engagement <id> (ou --authorized)."
         )
 
+    from tscan_core.scan.scope import ScopePolicy
+
     scope_policy = None
     engagement_target_id = config.target_id
     engagement_max_rps: float | None = None
     if config.engagement_id is not None:
         from tscan_core.models import Engagement
-        from tscan_core.scan.scope import ScopePolicy, validate_engagement_active
+        from tscan_core.scan.scope import validate_engagement_active
 
         engagement = session.get(Engagement, config.engagement_id)
         if engagement is None:
@@ -289,6 +291,23 @@ def run_recon_scan(
             verify_tls=config.verify_tls, request_delay=request_delay
         )
     client = http_client
+    if scope_policy is None and not config.safe_mode:
+        scope_policy = ScopePolicy(
+            allow_rules=[("host", config.hostname, config.port)]
+        )
+    if not config.safe_mode:
+        observations["unsafe_mode"] = {
+            "enabled": True,
+            "confirmed": config.unsafe_confirmed,
+            "scope_enforced": scope_policy is not None,
+        }
+        notify(
+            on_event,
+            "start",
+            "⚠ Mode potentiellement destructif activé (safe_mode=False) : requêtes POST/PUT/DELETE autorisées dans le périmètre.",
+            0,
+        )
+
     if scope_policy is not None:
         client._tscan_scope_policy = scope_policy  # type: ignore[attr-defined]
 
@@ -303,12 +322,14 @@ def run_recon_scan(
     try:
         notify(on_event, "recon", f"GET {config.target} (racine)…", 5)
         root = fetch_root(client, config.target)
-        observations = {
-            "status_code": root.status_code,
-            "final_url": root.final_url,
-            "body_truncated": root.body_truncated,
-            "server_header": root.headers.get("server"),
-        }
+        observations.update(
+            {
+                "status_code": root.status_code,
+                "final_url": root.final_url,
+                "body_truncated": root.body_truncated,
+                "server_header": root.headers.get("server"),
+            }
+        )
         if auth_manager is not None:
             renewed = auth_manager.ensure_authenticated(client, root)
             observations["auth"] = {
