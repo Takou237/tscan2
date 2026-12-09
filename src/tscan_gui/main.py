@@ -366,14 +366,14 @@ class MainWindow(QMainWindow):
         self.bottom_tabs.addTab(alerts_page, "Alertes")
         self.bottom_tabs.addTab(self.history_panel, "Historique des requêtes")
         self.bottom_tabs.addTab(self.progress_panel, "Progression")
-        self.bottom_tabs.setMinimumSize(620, 240)
+        self.bottom_tabs.setMinimumSize(620, 290)
 
         self.v_splitter = QSplitter(Qt.Orientation.Vertical)
         self.v_splitter.addWidget(self.top_splitter)
         self.v_splitter.addWidget(self.bottom_tabs)
-        self.v_splitter.setStretchFactor(0, 2)
-        self.v_splitter.setStretchFactor(1, 3)
-        self.v_splitter.setSizes([240, 460])
+        self.v_splitter.setStretchFactor(0, 1)
+        self.v_splitter.setStretchFactor(1, 2)
+        self.v_splitter.setSizes([210, 520])
 
         central = QWidget()
         layout = QVBoxLayout(central)

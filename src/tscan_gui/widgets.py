@@ -98,35 +98,25 @@ class FilterBar(QWidget):
     def __init__(self, targets: list[str], parent: QWidget | None = None) -> None:
         super().__init__(parent)
 
-        layout = QVBoxLayout(self)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
 
-        # Ligne 1 : recherche plein texte + compteur + bouton de réinitialisation.
-        search_row = QHBoxLayout()
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("Rechercher (titre, catégorie, URL)...")
+        self.search_edit.setMinimumWidth(180)
         self.search_edit.textChanged.connect(self._on_change)
-        # Compteur de lignes affichées : l'analyste voit immédiatement si un
-        # filtre a vidé la liste (« 0 constat ») sans avoir à le deviner.
-        self.count_label = QLabel("")
-        self.count_label.setObjectName("countLabel")
-        reset_btn = QPushButton("Réinitialiser")
-        reset_btn.clicked.connect(self.reset)
-        search_row.addWidget(self.search_edit, stretch=1)
-        search_row.addWidget(self.count_label)
-        search_row.addWidget(reset_btn)
-        layout.addLayout(search_row)
+        layout.addWidget(self.search_edit, stretch=1)
 
-        # Ligne 2 : statut, gravité et cible.
-        filter_row = QHBoxLayout()
-        filter_row.addWidget(QLabel("Statut :"))
+        layout.addWidget(QLabel("Statut :"))
         self.status_combo = QComboBox()
         self.status_combo.addItem("Tous", None)
         for value in VALID_STATUSES:
             self.status_combo.addItem(status_label(value), value)
         self.status_combo.currentIndexChanged.connect(self._on_change)
-        filter_row.addWidget(self.status_combo)
+        layout.addWidget(self.status_combo)
 
-        filter_row.addWidget(QLabel("Gravité :"))
+        layout.addWidget(QLabel("Gravité :"))
         self.severity_combo = QComboBox()
         self.severity_combo.addItem("Toutes", None)
         for value in SEVERITY_ORDER:
@@ -134,22 +124,29 @@ class FilterBar(QWidget):
             # continue de porter « high », ce que `list_findings` attend.
             self.severity_combo.addItem(severity_label(value), value)
         self.severity_combo.currentIndexChanged.connect(self._on_change)
-        filter_row.addWidget(self.severity_combo)
+        layout.addWidget(self.severity_combo)
 
-        filter_row.addWidget(QLabel("Cible :"))
+        layout.addWidget(QLabel("Cible :"))
         self.target_combo = QComboBox()
         self.target_combo.addItem("Toutes", None)
         for target in targets:
             self.target_combo.addItem(target, target)
         self.target_combo.currentIndexChanged.connect(self._on_change)
-        filter_row.addWidget(self.target_combo)
+        layout.addWidget(self.target_combo)
 
         self.priority_review_check = QCheckBox("À revoir en priorité")
         self.priority_review_check.toggled.connect(self._on_change)
-        filter_row.addWidget(self.priority_review_check)
+        layout.addWidget(self.priority_review_check)
 
-        filter_row.addStretch()
-        layout.addLayout(filter_row)
+        # Compteur de lignes affichées : l'analyste voit immédiatement si un
+        # filtre a vidé la liste (« 0 constat ») sans avoir à le deviner.
+        self.count_label = QLabel("")
+        self.count_label.setObjectName("countLabel")
+        layout.addWidget(self.count_label)
+
+        reset_btn = QPushButton("Réinitialiser")
+        reset_btn.clicked.connect(self.reset)
+        layout.addWidget(reset_btn)
 
     def state(self) -> FilterState:
         """Récupère l'état courant des filtres."""
