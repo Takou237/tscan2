@@ -1,6 +1,6 @@
 # Architecture technique — Tscan (version réalisée)
 
-*Tscan 0.1.0 — État au 21/09/2026. Ce document décrit l'architecture **telle qu'elle est
+*Tscan 0.3.0 — État au 09/12/2026. Ce document décrit l'architecture **telle qu'elle est
 réellement construite et vérifiée** dans le code, en regard du chapitre 10 (architecture
 prévisionnelle) du cahier des charges. Les écarts assumés sont listés au chapitre 6.*
 
@@ -52,8 +52,10 @@ sources externes de connaissances.
 +-----------------------------------------------------------------------+
 |                            Stockage local                             |
 |   SQLite (~/.tscan/tscan.db)   rules/*.yaml (55)   knowledge/*.yaml   |
-|   8 tables : scans, findings, evidences, status_history,              |
-|   rules, cached_cves, kev_entries, technology_detections              |
+|   16 tables : scans, findings, evidences, status_history,             |
+|   rules, cached_cves, kev_entries, epss_entries, targets,             |
+|   engagements, scope_rules, auth_profiles, technology_detections,     |
+|   schedules, notification_rules, notification_deliveries              |
 +-----------------------------------------------------------------------+
 ```
 
@@ -107,7 +109,7 @@ collecteur `RequestHistory` (chaque requête émise : ID, méthode, URL, code).
 
 ## 3. Modèle de données
 
-Base SQLite unique à `~/.tscan/tscan.db` (SQLAlchemy 2.0, `db.DEFAULT_DB_PATH`). Huit
+Base SQLite unique à `~/.tscan/tscan.db` (SQLAlchemy 2.0, `db.DEFAULT_DB_PATH`). Seize
 tables, créées par `init_db()` avec migrations additives et idempotentes
 (`_ensure_column`, `_migrate_legacy_engine_confirmations`) :
 
@@ -121,6 +123,10 @@ tables, créées par `init_db()` avec migrations additives et idempotentes
 | `cached_cves` | Cache local NVD | Peuplé à la demande par `lookup-cve`, jamais pendant un scan (ES-09) |
 | `kev_entries` | Catalogue CISA KEV synchronisé | Alimenté uniquement par `update-kev` (action explicite) |
 | `technology_detections` | Technologies détectées par scan | Alimente le rapport et la corrélation de composants |
+| `epss_entries` | Cache local des scores EPSS (LOT-04) | Sentinelle `epss_score=None` et TTL 24 h |
+| `targets` / `engagements` / `scope_rules` | Cibles, mandats et règles de périmètre (LOT-11) | Normalisation IDN et contrôle avant requête / après redirection |
+| `auth_profiles` | Profils d'authentification (LOT-10) | Références `env:` / `keyring:`, aucun secret en clair |
+| `schedules` / `notification_rules` / `notification_deliveries` | Planification et file de notifications (LOT-12) | Verrou par cible, déduplication et repli exponentiel |
 
 **Journal des requêtes (hors base).** Le journal des requêtes émises par un scan n'est
 pas une table : `scan.request_log.RequestHistory` est un collecteur **en mémoire**
@@ -197,7 +203,7 @@ clôture normale** : les constats déjà committés au fil de l'eau sont conserv
 
 Réalisation de la décision 10.3 :
 
-- **Règles** : 54 fichiers YAML dans `rules/` (une par famille), structurés selon le
+- **Règles** : 55 fichiers YAML dans `rules/` (une par famille), structurés selon le
   schéma prévu — identifiant, nom, catégorie, gravité, version, dates, description,
   détection (mots-clés), méthode de validation, preuves attendues, recommandations
   sourcées, références. Le chargeur (`rule_engine.loader`) les lit au démarrage du scan
@@ -237,8 +243,8 @@ Réalisation de la décision 10.3 :
    `RequestHistory` -> GUI, journal mémoire par scan), parité avec l'onglet History de
    ZAP, sans table dédiée en base.
 5. **Empaquetage réalisé, recette d'installation à valider.** PyInstaller + Inno Setup
-   ont produit le 28/09/2026 deux exécutables one-file (`tscan.exe`, `tscan-gui.exe`) et
-   l'installeur `tscan-0.1.0-setup.exe` ; les règles `rules/` et `knowledge/` sont
+   produisent deux exécutables one-file (`tscan.exe`, `tscan-gui.exe`) et
+   l'installeur `tscan-0.3.0-setup.exe` ; les règles `rules/` et `knowledge/` sont
    embarquées via `tscan_core.app_paths.data_root()` (sys._MEIPASS), l'installation se
    fait par utilisateur sans élévation. Reste la recette sur machine « propre ».
 
@@ -269,7 +275,7 @@ Traduction structurelle des exigences du chapitre 9 du cahier des charges :
 
 ## 8. Tests et qualité
 
-**387 tests pytest verts** (suite complète exécutée le 14/10/2026), `ruff`
+**486 tests pytest verts** (suite complète exécutée le 09/12/2026), `ruff`
 propre sur `src/` et `tests/`. Organisation :
 
 - **Par module du cœur** : parseurs (`test_importer_*.py`), corrélation/matching

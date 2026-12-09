@@ -19,6 +19,8 @@ from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QHBoxLayout,
+    QLabel,
     QMainWindow,
     QMessageBox,
     QScrollArea,
@@ -44,15 +46,20 @@ from tscan_gui.theme import (
     load_window_setting,
     next_theme,
     save_window_setting,
+    severity_flag_icon,
     store_theme,
     stored_theme,
     theme_label,
 )
 from tscan_gui.viewmodel import (
+    SEVERITY_ORDER,
     get_finding_detail,
     list_findings,
+    list_sites_summary,
     list_targets,
     open_default_db,
+    severity_label,
+    summarize_findings_counts,
 )
 from tscan_gui.widgets import (
     FilterBar,
@@ -60,6 +67,12 @@ from tscan_gui.widgets import (
     FindingsTable,
     RequestHistoryPanel,
     ScanProgressPanel,
+)
+from tscan_gui.workbench import (
+    AlertsTreePanel,
+    QuickStartPanel,
+    RequestResponsePanel,
+    SitesTreePanel,
 )
 from tscan_gui.workers import (
     TaskWorker,
@@ -144,18 +157,30 @@ class MainWindow(QMainWindow):
         self._scan_refresh_timer.setInterval(2000)
         self._scan_refresh_timer.timeout.connect(self._scan_refresh)
 
+        self._build_menubar()
         self._build_toolbar()
         self._build_central()
+        self._build_statusbar()
         self._restore_window_settings()
 
         self.filter_bar.filters_changed.connect(self._apply_filters)
         self.table.finding_selected.connect(self._show_detail)
+        self.alerts_tree.finding_selected.connect(self._show_detail)
+        self.sites_panel.target_selected.connect(self._on_site_selected)
         self.detail_panel.status_submitted.connect(self._correct_status)
+        self.history_panel.table.itemSelectionChanged.connect(self._on_history_selected)
+
+        self.quick_panel.scan_requested.connect(self._on_quick_scan)
+        self.quick_panel.stop_requested.connect(self._on_stop)
+        self.quick_panel.import_requested.connect(self._on_import)
+        self.quick_panel.correlate_requested.connect(self._on_correlate)
+        self.quick_panel.report_requested.connect(self._on_report)
+        self.quick_panel.advanced_scan_requested.connect(self._on_scan)
 
         self.refresh()
 
     def _restore_window_settings(self) -> None:
-        """Restaure géométrie et séparateur mémorisés au lancement précédent.
+        """Restaure géométrie et séparateurs mémorisés au lancement précédent.
 
         `geometry_restored` dit à `main()` s'il faut encore recentrer la
         fenêtre (premier lancement) ou si l'utilisateur a déjà redimensionné.
@@ -163,19 +188,52 @@ class MainWindow(QMainWindow):
         geometry = load_window_setting("window_geometry")
         self.geometry_restored = bool(geometry) and self.restoreGeometry(geometry)
         if not self.geometry_restored:
-            self.resize(1100, 630)
-        state = load_window_setting("splitter_state")
-        if state:
-            self.splitter.restoreState(state)
+            self.resize(1260, 780)
+        for key, sp in (
+            ("splitter_state", self.splitter),
+            ("top_splitter_state", self.top_splitter),
+            ("v_splitter_state", self.v_splitter),
+        ):
+            state = load_window_setting(key)
+            if state:
+                sp.restoreState(state)
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        """Mémorise la géométrie et le séparateur, puis ferme la session."""
+        """Mémorise la géométrie et les séparateurs, puis ferme la session."""
         save_window_setting("window_geometry", self.saveGeometry())
         save_window_setting("splitter_state", self.splitter.saveState())
+        save_window_setting("top_splitter_state", self.top_splitter.saveState())
+        save_window_setting("v_splitter_state", self.v_splitter.saveState())
         self._session.close()
         super().closeEvent(event)
 
     # --- Construction de l'interface ----------------------------------------
+
+    def _build_menubar(self) -> None:
+        bar = self.menuBar()
+        m_file = bar.addMenu("Fichier")
+        m_file.addAction("Importer un rapport…", self._on_import)
+        m_file.addAction("Actualiser", self.refresh)
+        m_file.addSeparator()
+        m_file.addAction("Quitter", self.close)
+
+        m_scan = bar.addMenu("Analyser")
+        m_scan.addAction("Nouveau scan actif…", self._on_scan)
+        m_scan.addAction("Corréler les constats…", self._on_correlate)
+        m_scan.addAction("Arrêter le scan", self._on_stop)
+
+        m_report = bar.addMenu("Rapport")
+        m_report.addAction("Générer un rapport…", self._on_report)
+        m_report.addAction("Comparer deux scans…", self._on_diff)
+        m_report.addAction("Statistiques de faux positifs", self._on_stats)
+
+        m_view = bar.addMenu("Vue")
+        m_view.addAction("Basculer thème clair / sombre", self._toggle_theme)
+        m_view.addSeparator()
+        m_view.addAction("Démarrage rapide", lambda: self.workspace_tabs.setCurrentIndex(0))
+        m_view.addAction("Alertes", lambda: self.bottom_tabs.setCurrentIndex(0))
+        m_view.addAction("Historique des requêtes", lambda: self.bottom_tabs.setCurrentIndex(1))
+        m_view.addAction("Progression", lambda: self.bottom_tabs.setCurrentIndex(2))
 
     def _build_toolbar(self) -> None:
         toolbar = self.addToolBar("Actions")
@@ -253,58 +311,107 @@ class MainWindow(QMainWindow):
         )
 
     def _build_central(self) -> None:
+        self.sites_panel = SitesTreePanel()
+        self.quick_panel = QuickStartPanel()
+        self.request_panel = RequestResponsePanel(mode="request")
+        self.response_panel = RequestResponsePanel(mode="response")
+
         self.filter_bar = FilterBar(list_targets(self._session))
         self.table = FindingsTable()
         self.table.set_theme(self._theme)
+        self.alerts_tree = AlertsTreePanel()
         self.detail_panel = FindingDetailPanel()
         self.progress_panel = ScanProgressPanel()
         self.history_panel = RequestHistoryPanel()
 
-        splitter = QSplitter(Qt.Horizontal)
+        # --- Panneau haut gauche : onglet « Sites » (style OWASP ZAP) ---
+        sites_tabs = QTabWidget()
+        sites_tabs.addTab(self.sites_panel, "Sites")
+
+        # --- Panneau haut droite : Démarrage rapide / Requête / Réponse ---
+        self.workspace_tabs = QTabWidget()
+        self.workspace_tabs.addTab(self.quick_panel, "Démarrage rapide")
+        self.workspace_tabs.addTab(self.request_panel, "Requête")
+        self.workspace_tabs.addTab(self.response_panel, "Réponse")
+
+        self.top_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.top_splitter.addWidget(sites_tabs)
+        self.top_splitter.addWidget(self.workspace_tabs)
+        self.top_splitter.setStretchFactor(0, 1)
+        self.top_splitter.setStretchFactor(1, 3)
+        self.top_splitter.setSizes([290, 920])
+
+        # --- Panneau bas : Alertes (Tableau + Arbre ZAP | Détail) / Historique / Progression ---
+        self.alerts_view_tabs = QTabWidget()
+        self.alerts_view_tabs.addTab(self.table, "Tableau")
+        self.alerts_view_tabs.addTab(self.alerts_tree, "Arbre ZAP")
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter = splitter
-        splitter.addWidget(self.table)
+        splitter.addWidget(self.alerts_view_tabs)
         splitter.addWidget(self.detail_panel)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
-        # Tailles initiales confortables : la liste et le détail restent
-        # larges et lisibles à l'ouverture (le détail a par ailleurs sa propre
-        # largeur minimale).
-        splitter.setSizes([560, 480])
-        # Tailles minimales : quand la fenêtre est réduite, le contenu ne doit
-        # jamais disparaître — la zone est alors parcourue par des barres de
-        # défilement (voir QScrollArea ci-dessous).
+        splitter.setSizes([640, 520])
         splitter.setMinimumSize(620, 180)
 
-        # Deux onglets en bas : progression temps réel et historique des
-        # requêtes (« History » de ZAP), alimentés en direct pendant le scan.
-        bottom_tabs = QTabWidget()
-        bottom_tabs.addTab(self.progress_panel, "Progression")
-        bottom_tabs.addTab(self.history_panel, "Historique des requêtes")
-        bottom_tabs.setMinimumSize(620, 90)
+        alerts_page = QWidget()
+        alerts_layout = QVBoxLayout(alerts_page)
+        alerts_layout.setContentsMargins(4, 4, 4, 4)
+        alerts_layout.setSpacing(4)
+        alerts_layout.addWidget(self.filter_bar)
+        alerts_layout.addWidget(splitter, stretch=1)
+
+        self.bottom_tabs = QTabWidget()
+        self.bottom_tabs.addTab(alerts_page, "Alertes")
+        self.bottom_tabs.addTab(self.history_panel, "Historique des requêtes")
+        self.bottom_tabs.addTab(self.progress_panel, "Progression")
+        self.bottom_tabs.setMinimumSize(620, 240)
+
+        self.v_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.v_splitter.addWidget(self.top_splitter)
+        self.v_splitter.addWidget(self.bottom_tabs)
+        self.v_splitter.setStretchFactor(0, 2)
+        self.v_splitter.setStretchFactor(1, 3)
+        self.v_splitter.setSizes([240, 460])
 
         central = QWidget()
         layout = QVBoxLayout(central)
-        layout.addWidget(self.filter_bar)
-        layout.addWidget(splitter, stretch=2)
-        # Onglets de bas : progression (barre + journal) et historique des
-        # requêtes HTTP structuré (ID, horodatages WAT, méthode, URL, code,
-        # raison) — le flux « History » de ZAP. Largement compressibles : la
-        # plus grande part de hauteur revient à la liste et au détail.
-        layout.addWidget(bottom_tabs, stretch=1)
-        central.setMinimumSize(700, 380)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.addWidget(self.v_splitter)
+        central.setMinimumSize(760, 460)
 
-        # Contenu défilable : même fenêtre très réduite, aucun panneau n'est
-        # amputé de ses informations (les barres de défilement apparaissent).
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setWidget(central)
         self.setCentralWidget(scroll)
 
+    def _build_statusbar(self) -> None:
+        bar = self.statusBar()
+        self._sev_status_labels: dict[str, QLabel] = {}
+        left_box = QWidget()
+        left_lay = QHBoxLayout(left_box)
+        left_lay.setContentsMargins(0, 0, 0, 0)
+        left_lay.setSpacing(8)
+        left_lay.addWidget(QLabel("<b>Alertes</b>"))
+        for sev in SEVERITY_ORDER:
+            icon_lbl = QLabel()
+            icon_lbl.setPixmap(severity_flag_icon(sev, 13).pixmap(13, 13))
+            count_lbl = QLabel("0")
+            count_lbl.setToolTip(severity_label(sev))
+            left_lay.addWidget(icon_lbl)
+            left_lay.addWidget(count_lbl)
+            self._sev_status_labels[sev] = count_lbl
+        bar.addWidget(left_box)
+
+        self._status_summary_label = QLabel("Prêt")
+        bar.addPermanentWidget(self._status_summary_label)
+
     # --- Relecture des données ---------------------------------------------
 
     def refresh(self) -> None:
-        """Recharge les cibles et réapplique les filtres courants.
+        """Recharge les cibles, l'arbre Sites et réapplique les filtres courants.
 
         Un `rollback` clôt toute transaction de lecture en cours : sinon, une
         session qui a déjà lu garde le même instantané SQLite et ne verrait
@@ -314,7 +421,17 @@ class MainWindow(QMainWindow):
         """
         self._session.rollback()
         self.filter_bar.refresh_targets(list_targets(self._session))
+        self.sites_panel.set_sites(list_sites_summary(self._session))
         self._apply_filters(self.filter_bar.state())
+
+    def _on_site_selected(self, target: object) -> None:
+        combo = self.filter_bar.target_combo
+        if target is None:
+            combo.setCurrentIndex(0)
+            return
+        idx = combo.findData(target)
+        if idx >= 0:
+            combo.setCurrentIndex(idx)
 
     def _scan_refresh(self) -> None:
         """Relit la base pendant un scan : les constats au fil de l'eau
@@ -324,6 +441,7 @@ class MainWindow(QMainWindow):
     def _apply_filters(self, state) -> None:
         rows = list_findings(self._session, **state.as_dict())
         self.filter_bar.set_count(len(rows))
+        self._update_statusbar(rows)
         signature = tuple(
             (r.id, r.status, r.severity, r.category, r.title, r.matched_at, r.score, r.instance_count)
             for r in rows
@@ -345,11 +463,39 @@ class MainWindow(QMainWindow):
             select_id=self.detail_panel.current_id,
             empty_message=empty_message,
         )
+        self.alerts_tree.populate(rows)
+        self.bottom_tabs.setTabText(0, f"Alertes ({len(rows)})")
+
+    def _update_statusbar(self, rows: list) -> None:
+        counts = summarize_findings_counts(rows)
+        for sev, lbl in self._sev_status_labels.items():
+            lbl.setText(str(counts["severity"].get(sev, 0)))
+        st = counts["status"]
+        self._status_summary_label.setText(
+            f"Probable : {st.get('probable', 0)}  |  "
+            f"Confirmé : {st.get('confirmed', 0)}  |  "
+            f"Potentiel FP : {st.get('potential_false_positive', 0)}"
+        )
 
     def _show_detail(self, finding_id: int) -> None:
         detail = get_finding_detail(self._session, finding_id)
         if detail is not None:
             self.detail_panel.show_detail(detail)
+            self.request_panel.show_finding(detail)
+            self.response_panel.show_finding(detail)
+
+    def _on_history_selected(self) -> None:
+        row = self.history_panel.table.currentRow()
+        if row < 0:
+            return
+        t = self.history_panel.table
+        sent = t.item(row, 1).text() if t.item(row, 1) else ""
+        method = t.item(row, 3).text() if t.item(row, 3) else ""
+        url = t.item(row, 4).text() if t.item(row, 4) else ""
+        code = t.item(row, 5).text() if t.item(row, 5) else ""
+        reason = t.item(row, 6).text() if t.item(row, 6) else ""
+        self.request_panel.show_http_record(method, url, code, reason, sent)
+        self.response_panel.show_http_record(method, url, code, reason, sent)
 
     def _correct_status(self, finding_id: int, new_status: str, reason: str) -> None:
         finding = self._session.get(Finding, finding_id)
@@ -389,6 +535,7 @@ class MainWindow(QMainWindow):
     def _on_task_done(self, result, success: str) -> None:
         self._scan_refresh_timer.stop()
         self.stop_action.setEnabled(False)
+        self.quick_panel.set_running(False, "Terminé." if result.ok else "Échec.")
         self._current_interrupt = None
         if result.ok:
             summary = _summarize_task(result.detail)
@@ -474,9 +621,40 @@ class MainWindow(QMainWindow):
         dialog = ScanDialog(self, auth_profiles=auth_names)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
+        self._start_scan(dialog.config_kwargs())
+
+    def _on_quick_scan(self, params: dict) -> None:
+        if not params.get("target"):
+            QMessageBox.warning(self, "Tscan", "Veuillez saisir une URL cible.")
+            return
+        if not params.get("authorized"):
+            QMessageBox.warning(
+                self,
+                "Autorisation requise (ES-01)",
+                "Cochez la case confirmant votre autorisation explicite avant de lancer le scan.",
+            )
+            return
+        max_pages = params.get("max_pages", 40)
+        kwargs: dict = {
+            "target": params["target"],
+            "authorized": True,
+            "safe_mode": True,
+            "max_depth": 2,
+            "crawl_max_pages": max_pages if max_pages and max_pages > 0 else None,
+        }
+        tests_text = params.get("tests_text")
+        if isinstance(tests_text, str) and tests_text.strip():
+            kwargs["allowed_tests"] = frozenset(
+                part.strip() for part in tests_text.split(",") if part.strip()
+            )
+        self._start_scan(kwargs)
+
+    def _start_scan(self, kwargs: dict) -> None:
         self.progress_panel.reset()
         self.history_panel.reset()
-        run, interrupt = scan_task(dialog.config_kwargs())
+        self.quick_panel.set_running(True, f"Scan en cours sur {kwargs['target']}…")
+        self.bottom_tabs.setCurrentIndex(2)
+        run, interrupt = scan_task(kwargs)
         self._current_interrupt = interrupt
         self.stop_action.setEnabled(True)
         self._run_worker(TaskWorker(run, self), "Scan terminé.")

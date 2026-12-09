@@ -9,7 +9,7 @@ from tscan_core.importers.common import ParsedFinding, normalize_category, norma
 from tscan_core.importers.xml_safe import UnsafeXmlError, safe_parse_xml
 
 
-class BurpParseError(Exception):
+class BurpParseError(ValueError):
     """Levée lorsque le fichier n'est pas un export XML Burp exploitable."""
 
 

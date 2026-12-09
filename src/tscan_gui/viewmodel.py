@@ -299,3 +299,42 @@ def get_fp_stats_for_gui(session: Session, by: str = "rule"):
     """Agrège les statistiques de faux positifs en lecture seule pour la GUI (LOT-05)."""
     return compute_fp_stats(session, by=by, include_wilson=True)
 
+
+def list_sites_summary(session: Session) -> list[dict]:
+    """Regroupe les scans et compteurs de constats par cible pour l'arbre « Sites »."""
+    scans = session.query(Scan).order_by(Scan.id.desc()).all()
+    by_target: dict[str, dict] = {}
+    for scan in scans:
+        entry = by_target.setdefault(
+            scan.target,
+            {"target": scan.target, "total_findings": 0, "scans": []},
+        )
+        count = len(scan.findings)
+        entry["total_findings"] += count
+        entry["scans"].append(
+            {
+                "id": scan.id,
+                "source": scan.source,
+                "scan_type": scan.scan_type.value,
+                "finding_count": count,
+                "started_at": (
+                    scan.started_at.strftime("%Y-%m-%d %H:%M") if scan.started_at else ""
+                ),
+            }
+        )
+    return list(by_target.values())
+
+
+def summarize_findings_counts(rows: list[FindingRow]) -> dict[str, dict[str, int]]:
+    """Calcule les compteurs par gravité et par statut pour la barre d'état."""
+    sev_counts = {sev: 0 for sev in SEVERITY_ORDER}
+    status_counts = {st: 0 for st in VALID_STATUSES}
+    for row in rows:
+        sev_key = (row.severity or "info").lower()
+        if sev_key in sev_counts:
+            sev_counts[sev_key] += 1
+        st_key = (row.status or "").lower()
+        if st_key in status_counts:
+            status_counts[st_key] += 1
+    return {"severity": sev_counts, "status": status_counts}
+

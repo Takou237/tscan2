@@ -29,7 +29,7 @@ _RISKCODE_TO_SEVERITY = {
 }
 
 
-class ZapParseError(Exception):
+class ZapParseError(ValueError):
     """Levée lorsque le fichier ne correspond pas à la structure attendue
     d'un rapport JSON ZAP (clé 'site' absente ou de mauvais type)."""
 

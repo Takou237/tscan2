@@ -368,16 +368,18 @@ def test_active_detections_persist_incrementally_before_deadline() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         parsed = urlparse(str(request.url))
+        if parsed.path.startswith("/tscan-calib-"):
+            return httpx.Response(404, text="")
         q = parse_qs(parsed.query).get("q")
         if q:
             # Sonde XSS : on reflète la charge pour la faire détecter.
-            return httpx.Response(200, text=f"<html>hello {q[0]}</html>")
+            return httpx.Response(200, html=f"<html>hello {q[0]}</html>")
         if parsed.path in {"/", "/contact", "/login", "/register", "/signup", "/profile"}:
             # Sonde CSRF volontairement lente : fait dépasser la durée maximale.
             import time
 
             time.sleep(2)
-        return httpx.Response(200, text="<html>aucun formulaire</html>")
+        return httpx.Response(200, html="<html>aucun formulaire</html>")
 
     client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
     now = datetime.now(UTC)
@@ -443,12 +445,14 @@ def test_detections_committed_live_visible_from_another_connection(tmp_path) -> 
 
         def handler(request: httpx.Request) -> httpx.Response:
             parsed = urlparse(str(request.url))
+            if parsed.path.startswith("/tscan-calib-"):
+                return httpx.Response(404, text="")
             q = parse_qs(parsed.query).get("q")
             if q:
-                return httpx.Response(200, text=f"<html>hello {q[0]}</html>")
+                return httpx.Response(200, html=f"<html>hello {q[0]}</html>")
             if parsed.path in {"/", "/contact", "/login", "/register", "/signup", "/profile"}:
                 time.sleep(2)
-            return httpx.Response(200, text="<html>aucun formulaire</html>")
+            return httpx.Response(200, html="<html>aucun formulaire</html>")
 
         client = httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=True)
         now = datetime.now(UTC)

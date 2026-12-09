@@ -11,7 +11,7 @@ from tscan_core.importers.common import ParsedFinding, normalize_category, norma
 from tscan_core.scan.auth import resolve_secret_ref
 
 
-class DefectDojoParseError(Exception):
+class DefectDojoParseError(ValueError):
     """Levée lorsque le payload DefectDojo est invalide ou inexploitable."""
 
 

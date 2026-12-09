@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -433,17 +434,28 @@ class FindingDetailPanel(QGroupBox):
         layout.addWidget(self.tabs)
 
         # --- Onglet 1 : Nom et infos -------------------------------------
-        info_tab = QWidget()
-        info_layout = QVBoxLayout(info_tab)
+        info_content = QWidget()
+        info_layout = QVBoxLayout(info_content)
+        info_layout.setContentsMargins(6, 6, 6, 6)
+        info_layout.setSpacing(6)
         self.title_label = QLabel("(aucun résultat sélectionné)")
         self.title_label.setWordWrap(True)
         self.title_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        title_font = self.title_label.font()
+        title_font.setBold(True)
+        self.title_label.setFont(title_font)
         info_layout.addWidget(self.title_label)
         self.meta_label = QLabel("")
         self.meta_label.setObjectName("mutedLabel")
         self.meta_label.setWordWrap(True)
+        self.meta_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         info_layout.addWidget(self.meta_label)
         info_layout.addStretch()
+        info_tab = QScrollArea()
+        info_tab.setWidgetResizable(True)
+        info_tab.setFrameShape(QScrollArea.Shape.NoFrame)
+        info_tab.setWidget(info_content)
 
         # --- Onglet 2 : Description ---------------------------------------
         description_tab = QWidget()
@@ -474,22 +486,31 @@ class FindingDetailPanel(QGroupBox):
         history_layout.addWidget(self.history_text)
 
         # --- Onglet 6 : Corriger le statut (RF-12) ---------------------------
-        correct_tab = QWidget()
-        correct_layout = QVBoxLayout(correct_tab)
+        correct_content = QWidget()
+        correct_layout = QVBoxLayout(correct_content)
+        correct_layout.setContentsMargins(6, 6, 6, 6)
+        correct_layout.setSpacing(6)
         correct_layout.addWidget(QLabel("Nouveau statut :"))
         self.status_combo = QComboBox()
+        self.status_combo.setMinimumHeight(28)
         for value in VALID_STATUSES:
             self.status_combo.addItem(status_label(value), value)
         correct_layout.addWidget(self.status_combo)
         correct_layout.addWidget(QLabel("Raison (optionnel) :"))
         self.reason_edit = QLineEdit()
+        self.reason_edit.setMinimumHeight(28)
         self.reason_edit.setPlaceholderText("Justification du changement de statut...")
         correct_layout.addWidget(self.reason_edit)
         self.apply_btn = QPushButton("Appliquer")
         self.apply_btn.setObjectName("primaryButton")
+        self.apply_btn.setMinimumHeight(30)
         self.apply_btn.clicked.connect(self._submit_status)
         correct_layout.addWidget(self.apply_btn)
         correct_layout.addStretch()
+        correct_tab = QScrollArea()
+        correct_tab.setWidgetResizable(True)
+        correct_tab.setFrameShape(QScrollArea.Shape.NoFrame)
+        correct_tab.setWidget(correct_content)
 
         self.tabs.addTab(info_tab, "Nom et infos")
         self.tabs.addTab(description_tab, "Description")

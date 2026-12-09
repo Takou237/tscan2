@@ -18,7 +18,7 @@ from pathlib import Path
 from tscan_core.importers.common import ParsedFinding, normalize_category, normalize_severity
 
 
-class NucleiParseError(Exception):
+class NucleiParseError(ValueError):
     """Levée lorsque le fichier n'a l'air d'être un export Nuclei JSONL valide
     pour aucune de ses lignes (fichier probablement dans le mauvais format)."""
 

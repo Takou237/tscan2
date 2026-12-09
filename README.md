@@ -13,7 +13,7 @@ de réduire les faux positifs par corrélation et validation active non destruct
 ## Statut du projet
 
 <!-- TSCAN:COUNTERS:START -->
-✅ **Version 0.3.0 — Phases A (0.2.0) et B (0.3.0) livrées** : **55** règles YAML (`rules/`), **31** modules de détection (`src/tscan_core/scan/detections/`), **75** fichiers de tests (`tests/test_*.py`), **3** ADR (`docs/adr/`).
+✅ **Version 0.3.0 — Phases A (0.2.0) et B (0.3.0) livrées** : **55** règles YAML (`rules/`), **31** modules de détection (`src/tscan_core/scan/detections/`), **76** fichiers de tests (`tests/test_*.py`), **3** ADR (`docs/adr/`).
 <!-- TSCAN:COUNTERS:END -->
 
 Décisions d'architecture : voir [docs/adr/README.md](docs/adr/README.md).
@@ -67,22 +67,21 @@ reproduire le build ; la CLI gélifiée a été vérifiée de bout en bout
 (import Nuclei → corrélation → listage, règles chargées depuis le bundle).
 
 Les deux exécutables portent l'icône `assets/tscan.ico` et les métadonnées
-Windows (produit Tscan, version 0.1.0, éditeur ANTIC — `version_info.txt`,
+Windows (produit Tscan, version 0.3.0, éditeur ANTIC — `version_info.txt`,
 visibles dans Propriétés > Détails).
 
 ### Installeur Windows (Inno Setup)
 
 Le script `installer/tscan.iss` est prêt (installation par utilisateur sans
 droits administrateur, raccourcis menu Démarrer et bureau, ajout optionnel de
-la CLI au PATH, désinstalleur propre) et **déjà compilé le 28/09/2026** :
-`installer/Output/tscan-0.1.0-setup.exe` (~95 Mo). Pour recompiler, une fois
+la CLI au PATH, désinstalleur propre) et produit `installer/Output/tscan-0.3.0-setup.exe`. Pour recompiler, une fois
 [Inno Setup 6](https://jrsoftware.org/isdl.php) installé :
 
 ```bash
 iscc installer/tscan.iss      # ou via l'IDE Inno Setup : Build > Compile
 ```
 
-Sortie : `installer/Output/tscan-0.1.0-setup.exe`.
+Sortie : `installer/Output/tscan-0.3.0-setup.exe`.
 
 ### Démonstrations (scénarios du MVP, chapitre 14)
 
@@ -100,9 +99,9 @@ local pour le scénario B, et marque une pause à chaque étape pour commenter.
 Alternative : remplacer `TSCAN` par `./dist/tscan.exe` pour montrer
 l'exécutable empaqueté.
 
-## État de la suite de tests (14/10/2026)
+## État de la suite de tests (09/12/2026)
 
-**387 tests pytest verts** (suite complète exécutée le 14/10/2026), `ruff` propre sur `src/` et `tests/`, audit des dépendances ES-12 vert. Les tests couvrent les parseurs d'import, la corrélation, le scoring, les règles, les détections (actives et passives), la machine anti-faux-positifs (sentinelle, analyse différentielle, tests qui forcent le faux positif), la confirmation/re-vérification, le reporting, la migration de données, la GUI (logique viewmodel) et les intégrations de bout en bout (scénarios A et B).
+**488 tests pytest verts** (suite complète exécutée le 09/12/2026), `ruff` propre sur `src/` et `tests/`, audit des dépendances ES-12 vert, 5/5 mutants tués. Les tests couvrent les parseurs d'import (dont fuzzing Hypothesis), la corrélation, le scoring et le modèle de risque v2, les règles, les détections (actives et passives), la machine anti-faux-positifs (sentinelle, analyse différentielle, mémoire FP, tests qui forcent le faux positif), la confirmation/re-vérification, le reporting (HTML/Markdown/PDF/SARIF), la migration de données, la GUI (viewmodel + E2E headless UC1–UC5) et les intégrations de bout en bout (scénarios A et B).
 
 ## Correctifs et ajouts confirmés (début semaine 11, 28/08/2026)
 

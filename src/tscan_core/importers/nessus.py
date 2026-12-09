@@ -26,7 +26,7 @@ from tscan_core.importers.common import ParsedFinding, normalize_category
 _NAMESPACE = "{http://www.nessus.org/nessus_client_data_v2}"
 
 
-class NessusParseError(Exception):
+class NessusParseError(ValueError):
     """Levée lorsque le fichier n'est pas un export .nessus XML exploitable."""
 
 

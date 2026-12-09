@@ -6,11 +6,21 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/),
 versionnement sémantique. Les entrées sont regroupées par jalon de stage :
 chaque item est traçable dans l'historique Git (`git log --oneline`).
 
-Version courante : **0.1.0** — première version complète du MVP.
+Version courante : **0.3.0** — Phases A (0.2.0), B (0.3.0) et D livrées.
 
 ---
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-09
+
+### Amélioré — Interface graphique inspirée d'OWASP ZAP (`tscan_gui`)
+- **Disposition 3 zones (`src/tscan_gui/main.py`, `src/tscan_gui/workbench.py`, `src/tscan_gui/theme.py`, `src/tscan_gui/viewmodel.py`)** :
+  - barre de menus complète (*Fichier*, *Analyser*, *Rapport*, *Vue*) + barre d'outils ;
+  - panneau gauche **Sites** (`SitesTreePanel`) regroupant cibles et scans avec filtrage au clic ;
+  - panneau haut droite à onglets **Démarrage rapide** (`QuickStartPanel` : accueil par cartes + formulaire *Automated Scan* inline avec garde-fou ES-01), **Requête** et **Réponse** (`RequestResponsePanel`) ;
+  - panneau bas à onglets **Alertes** (double vue *Tableau* + *Arbre ZAP* `AlertsTreePanel` avec drapeaux de gravité + fiche détail), **Historique des requêtes** et **Progression** ;
+  - barre d'état avec compteurs et drapeaux de gravité en direct (`tests/test_gui_zap_workbench.py`).
 
 ### Ajouté — Phase D : LOT-26 (Fuzzing des parseurs et reprise de scan)
 - **Fuzzing Hypothesis des parseurs (`tests/test_importers_fuzz_hypothesis.py`, `importers/service.py`)** : tests par génération sur les 8 formats d'import et `--format auto` (octets arbitraires + mutations structurelles JSON/XML) garantissant l'absence d'exception non contrôlée (`ValueError` explicite).

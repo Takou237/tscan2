@@ -15,7 +15,7 @@ _SARIF_LEVEL_TO_SEVERITY = {
 }
 
 
-class SarifParseError(Exception):
+class SarifParseError(ValueError):
     """Levée lorsque le fichier n'est pas un document SARIF 2.1.0 exploitable."""
 
 

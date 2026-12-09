@@ -22,7 +22,8 @@ from __future__ import annotations
 
 from string import Template
 
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap, QPolygon
 from PySide6.QtWidgets import QApplication
 
 # Thème appliqué à la première exécution (aucune préférence enregistrée).
@@ -125,6 +126,40 @@ def status_badge(value: str, theme: str | None = None) -> tuple[str, str]:
     return STATUS_COLORS[name].get(value.lower(), DEFAULT_BADGE_COLOR)
 
 
+def severity_flag_icon(severity: str, size: int = 14) -> QIcon:
+    """Icône drapeau colorée façon OWASP ZAP pour l'arbre des alertes et la barre d'état."""
+    palette = {
+        "critical": "#d93025",
+        "high": "#e85d04",
+        "medium": "#f59e0b",
+        "low": "#3b82f6",
+        "info": "#64748b",
+    }
+    color = QColor(palette.get((severity or "info").lower(), "#64748b"))
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    # Hampe du drapeau
+    painter.setPen(color.darker(140))
+    painter.drawLine(3, 2, 3, size - 2)
+    # Fanion triangulaire/rectangulaire
+    painter.setBrush(color)
+    painter.setPen(Qt.PenStyle.NoPen)
+    from PySide6.QtCore import QPoint
+
+    poly = QPolygon(
+        [
+            QPoint(4, 2),
+            QPoint(size - 2, 5),
+            QPoint(4, 9),
+        ]
+    )
+    painter.drawPolygon(poly)
+    painter.end()
+    return QIcon(pixmap)
+
+
 def tokens(theme: str | None = None) -> dict[str, str]:
     """Jetons de couleur d'un thème (repli sur le thème par défaut)."""
     name = theme if theme in _TOKENS else DEFAULT_THEME
@@ -210,7 +245,69 @@ QSplitter::handle {
     background-color: $border;
 }
 QSplitter::handle:horizontal {
-    width: 2px;
+    width: 3px;
+}
+QSplitter::handle:vertical {
+    height: 3px;
+}
+QMenuBar {
+    background-color: $header;
+    color: $text;
+    border-bottom: 1px solid $border;
+    padding: 2px 4px;
+}
+QMenuBar::item {
+    padding: 4px 10px;
+    border-radius: 3px;
+}
+QMenuBar::item:selected {
+    background-color: $hover;
+}
+QMenu {
+    background-color: $raised;
+    border: 1px solid $border;
+    padding: 4px;
+}
+QMenu::item {
+    padding: 5px 22px 5px 12px;
+    border-radius: 3px;
+}
+QMenu::item:selected {
+    background-color: $selection;
+    color: $selection_text;
+}
+QStatusBar {
+    background-color: $header;
+    color: $text;
+    border-top: 1px solid $border;
+    padding: 2px 8px;
+}
+QTreeWidget {
+    background-color: $base;
+    alternate-background-color: $alternate;
+    border: 1px solid $border;
+    selection-background-color: $selection;
+    selection-color: $selection_text;
+}
+QTreeWidget::item {
+    padding: 3px 4px;
+}
+QFrame#quickCard {
+    background-color: $raised;
+    border: 1px solid $border;
+    border-radius: 6px;
+    padding: 10px;
+}
+QFrame#quickCard:hover {
+    border-color: $accent;
+}
+QLabel#quickTitle {
+    font-size: 18px;
+    font-weight: 700;
+    color: $text;
+}
+QLabel#quickSubtitle {
+    color: $muted;
 }
 QTabWidget::pane {
     background-color: $base;
@@ -238,6 +335,7 @@ QTabBar::tab:first {
 QTabBar::tab:selected {
     background-color: $base;
     color: $text;
+    border-top: 2px solid $accent;
     font-weight: 600;
 }
 QTabBar::tab:hover:!selected {

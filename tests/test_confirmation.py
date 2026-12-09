@@ -310,13 +310,13 @@ def test_confirmation_xss_contradiction_flags_potential_false_positive(lab_serve
         if "q" in qs and "data-tscan-xss=" in qs["q"][0]:
             counts["reflection"] += 1
             if counts["reflection"] == 1:
-                return httpx.Response(200, text=f'<html><body>{qs["q"][0]}</body></html>')
-            return httpx.Response(200, text="<html><body>reflété (échappé)</body></html>")
+                return httpx.Response(200, html=f'<html><body>{qs["q"][0]}</body></html>')
+            return httpx.Response(200, html="<html><body>reflété (échappé)</body></html>")
         if request.url.path.startswith("/config/") or request.url.path == "/wp-admin/":
             return httpx.Response(404, text="")
-        if request.url.path == "/admin/":
+        if request.url.path == "/admin/" or request.url.path.startswith("/tscan-calib-"):
             return httpx.Response(404, text="")
-        return httpx.Response(200, text="<html><body>ok</body></html>")
+        return httpx.Response(200, html="<html><body>ok</body></html>")
 
     client = httpx.Client(transport=httpx.MockTransport(flapping_xss), follow_redirects=True)
     try:
