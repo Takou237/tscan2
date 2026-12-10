@@ -137,6 +137,16 @@ def test_quick_start_panel_switches_and_enforces_authorization(
     assert cfg.ajax_spider is True
     assert "headers" in cfg.allowed_tests
 
+    # Profil « Tout lancer (les 3 profils combinés) » : active toutes les détections
+    from tscan_core.scan.config import DEFAULT_ALLOWED_TESTS
+
+    captured.clear()
+    win.quick_panel.preset_combo.setCurrentIndex(3)
+    win.quick_panel._emit_scan()
+    assert len(captured) == 1
+    cfg_all = ScanConfig(**captured[0])
+    assert cfg_all.allowed_tests == DEFAULT_ALLOWED_TESTS
+
     # Mode unsafe : refus si l'utilisateur annule la double confirmation ES-03
     from PySide6.QtWidgets import QMessageBox
 

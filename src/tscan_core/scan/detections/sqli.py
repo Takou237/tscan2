@@ -62,6 +62,14 @@ CORRECTED_CHARGE = "''"
 # Valeur bénigne de la requête normale (baseline, P1).
 BASELINE_VALUE = "tscan-baseline"
 
+# Profils différentiels (contexte, valeur baseline, charges de rupture, charge corrigée) :
+# couvre les chaînes entre apostrophes, entre guillemets doubles et les paramètres numériques.
+_DIFFERENTIAL_PROFILES: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
+    ("single_quote", BASELINE_VALUE, CHARGES, CORRECTED_CHARGE),
+    ("double_quote", BASELINE_VALUE, ('" --', '" #'), '""'),
+    ("numeric", "1", ("1'", "1)"), "1"),
+)
+
 # Marqueurs explicites d'une erreur de moteur de base de données dans la réponse.
 SQL_ERROR_MARKERS = (
     "sql syntax",
@@ -131,133 +139,134 @@ def run(
         if skip_blocked_url(url, blocked_urls) or skip_blocked_url(url, noisy_urls):
             continue
 
-        # Requête normale (baseline, P1) : même page, valeur bénigne du
-        # paramètre. Une baseline en échec réseau ou bloquée par un WAF
-        # empêche toute conclusion différentielle : page laissée de côté.
-        baseline = None
-        for param in context_params:
-            baseline_url = _with_query(url, {param: BASELINE_VALUE})
-            baseline = probe_fetch(client, baseline_url, observations, on_event)
-            if baseline is not None and not is_blocked(baseline.status_code):
-                break
-            if baseline is not None and is_blocked(baseline.status_code):
-                blocked_urls.add(url.rstrip("/"))
-                baseline = None
-                break
-        if baseline is None:
-            continue
-        baseline_markers = _marker_set(baseline.body)
-
+        baseline_cache: dict[tuple[str, str], RootResponse | None] = {}
         found = False
+        url_aborted = False
         for param in context_params:
-            for charge in CHARGES:
-                probe_url = _with_query(url, {param: charge})
-                page = probe_fetch(client, probe_url, observations, on_event)
-                if page is None:
-                    continue
-                if is_blocked(page.status_code):
-                    # La page entière est filtrée : une charge suivante sur un
-                    # autre paramètre subirait le même sort. On marque le chemin.
-                    blocked_urls.add(url.rstrip("/"))
+            if found or url_aborted:
+                break
+            for context_name, baseline_val, breaking_charges, corrected_charge in _DIFFERENTIAL_PROFILES:
+                if found or url_aborted:
                     break
-
-                markers = _marker_set(page.body)
-                if not markers:
+                cache_key = (param, baseline_val)
+                if cache_key not in baseline_cache:
+                    b_url = _with_query(url, {param: baseline_val})
+                    b_resp = probe_fetch(client, b_url, observations, on_event)
+                    if b_resp is not None and is_blocked(b_resp.status_code):
+                        blocked_urls.add(url.rstrip("/"))
+                        url_aborted = True
+                        break
+                    baseline_cache[cache_key] = b_resp
+                baseline = baseline_cache[cache_key]
+                if baseline is None:
                     continue
+                baseline_url = _with_query(url, {param: baseline_val})
+                baseline_markers = _marker_set(baseline.body)
 
-                # ── Verdict différentiel (P1) ────────────────────────────
-                # Le marqueur doit être ABSENT de la baseline (page normale).
-                # S'il y figure, la page produit ce marqueur sans injection :
-                # bruit statique, aucune sonde de cette page n'est concluante.
-                if markers & baseline_markers:
-                    noisy_urls.add(url.rstrip("/"))
-                    count_abstained(
-                        observations,
-                        "sqli",
-                        probe_url,
-                        (
-                            "marqueur d'erreur SQL déjà présent sur la requête "
-                            "normale (baseline) : bruit statique, non conclusif (P1)"
-                        ),
-                    )
-                    break
+                for charge in breaking_charges:
+                    probe_url = _with_query(url, {param: charge})
+                    page = probe_fetch(client, probe_url, observations, on_event)
+                    if page is None:
+                        continue
+                    if is_blocked(page.status_code):
+                        blocked_urls.add(url.rstrip("/"))
+                        url_aborted = True
+                        break
 
-                # Requête corrigée (P1) : la charge `''` restaure la syntaxe.
-                corrected_url = _with_query(url, {param: CORRECTED_CHARGE})
-                corrected = probe_fetch(client, corrected_url, observations, on_event)
-                if corrected is not None and _marker_set(corrected.body) & markers:
-                    count_abstained(
-                        observations,
-                        "sqli",
-                        probe_url,
-                        (
-                            "marqueur d'erreur SQL également présent avec la charge "
-                            "corrigée ('') : le serveur renvoie la même erreur "
-                            "quelle que soit l'entrée (P1)"
-                        ),
-                    )
-                    continue
+                    markers = _marker_set(page.body)
+                    if not markers:
+                        continue
 
-                # ── Sentinelle anti soft-404 (P2) ────────────────────────
-                if is_noise(page, calibration, calibration_token):
-                    count_abstained(
-                        observations,
-                        "sqli",
-                        probe_url,
-                        (
-                            "réponse indiscernable de la sentinelle anti soft-404 "
-                            "(page générique du serveur) (P2)"
-                        ),
-                    )
-                    break
+                    # ── Verdict différentiel (P1) ────────────────────────────
+                    if markers & baseline_markers:
+                        noisy_urls.add(url.rstrip("/"))
+                        count_abstained(
+                            observations,
+                            "sqli",
+                            probe_url,
+                            (
+                                "marqueur d'erreur SQL déjà présent sur la requête "
+                                "normale (baseline) : bruit statique, non conclusif (P1)"
+                            ),
+                        )
+                        url_aborted = True
+                        break
 
-                marker = min(markers)
-                results.append(
-                    DetectionResult(
-                        rule_id=RULE_ID,
-                        category=CATEGORY,
-                        severity=SEVERITY,
-                        title="Erreur SQL différentielle : injection SQL error-based probable",
-                        description=(
-                            "Une charge bénigne de rupture de syntaxe (apostrophe + "
-                            "commentaire) provoque une erreur SQL ABSENTE de la requête "
-                            "normale et DISPARAISSANT avec la charge corrigée : le "
-                            "paramètre est inséré dans une requête SQL construite par "
-                            "concaténation. Une exploitation réelle pourrait lire ou "
-                            "altérer des données."
-                        ),
-                        matched_at=page.final_url,
-                        evidence_text=(
-                            f"GET {page.final_url} -> {page.status_code} : marqueur "
-                            f"d'erreur SQL détecté ({marker!r}) pour la charge {charge!r}. "
-                            f"Analyse différentielle (P1) : marqueur absent de la requête "
-                            f"normale et de la requête corrigée ({corrected_url}). "
-                            "Sentinelle anti soft-404 (P2) : réponse distincte du "
-                            "contrôle négatif."
-                        ),
-                        probe_info={
-                            "request_url": probe_url,
-                            "method": "GET",
-                            "signal_type": "body_marker",
-                            "signal_value": marker,
-                            "charge": charge,
-                            "differential": {
-                                "baseline_value": BASELINE_VALUE,
-                                "corrected_charge": CORRECTED_CHARGE,
-                                "corrected_url": corrected_url,
-                                "baseline_markers": sorted(baseline_markers),
-                                "corrected_markers": [],
-                                "sentinelle": "distincte",
+                    # Requête corrigée (P1) : restaure la syntaxe dans ce contexte.
+                    corrected_url = _with_query(url, {param: corrected_charge})
+                    corrected = probe_fetch(client, corrected_url, observations, on_event)
+                    if corrected is not None and _marker_set(corrected.body) & markers:
+                        count_abstained(
+                            observations,
+                            "sqli",
+                            probe_url,
+                            (
+                                f"marqueur d'erreur SQL également présent avec la charge "
+                                f"corrigée ({corrected_charge!r}) : le serveur renvoie la "
+                                "même erreur quelle que soit l'entrée (P1)"
+                            ),
+                        )
+                        continue
+
+                    # ── Sentinelle anti soft-404 (P2) ────────────────────────
+                    if is_noise(page, calibration, calibration_token):
+                        count_abstained(
+                            observations,
+                            "sqli",
+                            probe_url,
+                            (
+                                "réponse indiscernable de la sentinelle anti soft-404 "
+                                "(page générique du serveur) (P2)"
+                            ),
+                        )
+                        url_aborted = True
+                        break
+
+                    marker = min(markers)
+                    results.append(
+                        DetectionResult(
+                            rule_id=RULE_ID,
+                            category=CATEGORY,
+                            severity=SEVERITY,
+                            title="Erreur SQL différentielle : injection SQL error-based probable",
+                            description=(
+                                "Une charge bénigne de rupture de syntaxe provoque une erreur "
+                                "SQL ABSENTE de la requête normale et DISPARAISSANT avec la "
+                                "charge corrigée : le paramètre est inséré dans une requête "
+                                "SQL construite par concaténation. Une exploitation réelle "
+                                "pourrait lire ou altérer des données."
+                            ),
+                            matched_at=page.final_url,
+                            evidence_text=(
+                                f"GET {page.final_url} -> {page.status_code} : marqueur "
+                                f"d'erreur SQL détecté ({marker!r}) pour la charge {charge!r} "
+                                f"(contexte {context_name}). "
+                                f"Analyse différentielle (P1) : marqueur absent de la requête "
+                                f"normale ({baseline_url}) et de la requête corrigée ({corrected_url}). "
+                                "Sentinelle anti soft-404 (P2) : réponse distincte du "
+                                "contrôle négatif."
+                            ),
+                            probe_info={
+                                "request_url": probe_url,
+                                "method": "GET",
+                                "signal_type": "body_marker",
+                                "signal_value": marker,
+                                "charge": charge,
+                                "differential": {
+                                    "context": context_name,
+                                    "baseline_value": baseline_val,
+                                    "baseline_url": baseline_url,
+                                    "corrected_charge": corrected_charge,
+                                    "corrected_url": corrected_url,
+                                    "baseline_markers": sorted(baseline_markers),
+                                    "corrected_markers": [],
+                                    "sentinelle": "distincte",
+                                },
                             },
-                        },
+                        )
                     )
-                )
-                found = True
-                break  # une charge suffit par paramètre : inutile d'enchaîner
-            if found:
-                break
-            if url.rstrip("/") in blocked_urls or url.rstrip("/") in noisy_urls:
-                break
+                    found = True
+                    break
         if found:
             # Un constat différentiel validé est compté (bilan P5 du rapport).
             stats = observations.setdefault("anti_fp", {})

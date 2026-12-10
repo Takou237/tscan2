@@ -28,6 +28,7 @@ affiche que le contrôle négatif a bien fonctionné (ES-05).
 
 from __future__ import annotations
 
+import threading
 from urllib.parse import urlparse
 
 from tscan_core.recon.client import ReconError, RootResponse, fetch_url
@@ -40,16 +41,24 @@ from tscan_core.scan.progress import notify
 # module (un scan = un processus) ; l'observation persistée (`recon_json`)
 # ne contient que `sentinelle_meta` (URL, statut, jeton).
 _OBS_KEY = "sentinelle"
-# Cache mémoire module indexé par préfixe de chemin (`""` pour la racine,
-# `"/api"` pour `/api/...`), réinitialisé par scan via `reset_calibration()`.
-_MEMORY_CACHE: dict[str, dict] = {}
+# Cache mémoire indexé par identifiant de dictionnaire `observations` (un par
+# scan, isolé même en exécution concurrente), puis par préfixe de chemin.
+_CACHE_LOCK = threading.Lock()
+_MEMORY_CACHE: dict[int, dict[str, dict]] = {}
 
 
-def reset_calibration() -> None:
-    """Réinitialise le cache mémoire de la sentinelle (appelé au début de
-    chaque scan par l'orchestrateur : une calibration par préfixe et par scan)."""
-    global _MEMORY_CACHE
-    _MEMORY_CACHE = {}
+def reset_calibration(observations: dict | None = None) -> None:
+    """Réinitialise le cache mémoire de la sentinelle.
+
+    Sans argument, vide tout le cache (compatibilité). Avec ``observations``,
+    ne supprime que l'entrée du scan concerné afin d'isoler les scans
+    concurrents dans un même processus.
+    """
+    with _CACHE_LOCK:
+        if observations is None:
+            _MEMORY_CACHE.clear()
+        else:
+            _MEMORY_CACHE.pop(id(observations), None)
 
 
 def _prefix_for_url(config, target_url: str | None) -> str:
@@ -80,9 +89,12 @@ def get_calibration(
     appels suivants : lecture du cache mémoire, aucune requête supplémentaire.
     """
     prefix = _prefix_for_url(config, target_url)
-    if prefix in _MEMORY_CACHE:
-        cached = _MEMORY_CACHE[prefix]
-        return cached.get("response"), cached.get("token")
+    obs_key = id(observations)
+    with _CACHE_LOCK:
+        scan_cache = _MEMORY_CACHE.get(obs_key)
+        if scan_cache is not None and prefix in scan_cache:
+            cached = scan_cache[prefix]
+            return cached.get("response"), cached.get("token")
 
     base = config.target.rstrip("/")
     token = new_calibration_token()
@@ -96,7 +108,12 @@ def get_calibration(
         if not prefix:
             observations["sentinelle_meta"] = meta
         observations.setdefault("sentinelle_prefixes", {})[prefix or "/"] = meta
-        _MEMORY_CACHE[prefix] = {"response": None, "token": token, "url": url}
+        with _CACHE_LOCK:
+            _MEMORY_CACHE.setdefault(obs_key, {})[prefix] = {
+                "response": None,
+                "token": token,
+                "url": url,
+            }
         notify(on_event, "detect", f"GET {url} -> échec ({exc})", None)
         return None, token
 
@@ -109,7 +126,12 @@ def get_calibration(
     if not prefix:
         observations["sentinelle_meta"] = meta
     observations.setdefault("sentinelle_prefixes", {})[prefix or "/"] = meta
-    _MEMORY_CACHE[prefix] = {"response": page, "token": token, "url": url}
+    with _CACHE_LOCK:
+        _MEMORY_CACHE.setdefault(obs_key, {})[prefix] = {
+            "response": page,
+            "token": token,
+            "url": url,
+        }
     return page, token
 
 

@@ -27,6 +27,41 @@ _TECH_CONTRADICTIONS: tuple[dict, ...] = (
         "required_absent": {"iis", "asp.net"},
         "reason": "Constat IIS/ASP.NET sur une pile Apache/Nginx/PHP sans ASP.NET détecté",
     },
+    {
+        "id": "php-on-java",
+        "markers": (".php", "wp-config.php", "wordpress", "phpmyadmin"),
+        "incompatible_with": {"tomcat", "java", "spring", "jetty"},
+        "required_absent": {"php", "wordpress"},
+        "reason": "Constat PHP/WordPress sur une pile Java/Tomcat/Spring sans PHP détecté",
+    },
+    {
+        "id": "php-on-node",
+        "markers": (".php", "wp-config.php", "wordpress", "phpmyadmin"),
+        "incompatible_with": {"express", "node.js", "nodejs", "next.js"},
+        "required_absent": {"php", "wordpress"},
+        "reason": "Constat PHP/WordPress sur une pile Node.js/Express sans PHP détecté",
+    },
+    {
+        "id": "php-on-python",
+        "markers": (".php", "wp-config.php", "wordpress", "phpmyadmin"),
+        "incompatible_with": {"python-werkzeug", "django", "flask", "gunicorn", "uvicorn"},
+        "required_absent": {"php", "wordpress"},
+        "reason": "Constat PHP/WordPress sur une pile Python (WSGI/Django/Flask) sans PHP détecté",
+    },
+    {
+        "id": "java-on-php-or-dotnet",
+        "markers": (".jsp", ".jspx", ".do", "web-inf", "struts", "spring-boot"),
+        "incompatible_with": {"php", "iis", "asp.net"},
+        "required_absent": {"tomcat", "java", "spring", "jetty"},
+        "reason": "Constat Java/JSP/Spring sur une pile PHP ou IIS/ASP.NET sans Java détecté",
+    },
+    {
+        "id": "dotnet-on-python-or-node",
+        "markers": (".aspx", ".ashx", "web.config", "asp.net"),
+        "incompatible_with": {"python-werkzeug", "django", "flask", "express", "node.js", "nodejs"},
+        "required_absent": {"iis", "asp.net"},
+        "reason": "Constat IIS/ASP.NET sur une pile Python ou Node.js sans ASP.NET détecté",
+    },
 )
 
 

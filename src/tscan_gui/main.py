@@ -371,9 +371,9 @@ class MainWindow(QMainWindow):
         self.v_splitter = QSplitter(Qt.Orientation.Vertical)
         self.v_splitter.addWidget(self.top_splitter)
         self.v_splitter.addWidget(self.bottom_tabs)
-        self.v_splitter.setStretchFactor(0, 1)
-        self.v_splitter.setStretchFactor(1, 2)
-        self.v_splitter.setSizes([210, 520])
+        self.v_splitter.setStretchFactor(0, 2)
+        self.v_splitter.setStretchFactor(1, 3)
+        self.v_splitter.setSizes([320, 440])
 
         central = QWidget()
         layout = QVBoxLayout(central)
@@ -661,7 +661,7 @@ class MainWindow(QMainWindow):
             "ajax_spider": bool(params.get("ajax_spider", False)),
         }
         tests_text = params.get("tests_text")
-        if isinstance(tests_text, str) and tests_text.strip():
+        if isinstance(tests_text, str) and tests_text.strip() and tests_text.strip() != "__ALL__":
             kwargs["allowed_tests"] = frozenset(
                 part.strip() for part in tests_text.split(",") if part.strip()
             )

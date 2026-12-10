@@ -277,6 +277,33 @@ def _dom_skeleton(body: str) -> list[str]:
     return [tag.name for tag in soup.find_all(True)][:250]
 
 
+_SPA_MOUNT_RE = re.compile(
+    r"""(?:id=["'](?:root|app|__next|__nuxt)["']|data-reactroot|<app-root\b|ng-app\b)""",
+    re.I,
+)
+
+
+def is_spa_shell(body: str) -> bool:
+    """Détecte une coquille HTML minimale de Single Page Application (SPA).
+
+    Une SPA renvoie le même ``index.html`` (conteneur de montage + scripts JS,
+    très peu de texte visible hors ``<script>``/``<style>``) pour toutes les
+    routes côté serveur. Sans exécution JS, le HTML brut ne permet pas de
+    distinguer une vraie route applicative d'un fallback 404.
+    """
+    if not body or "<" not in body or ">" not in body:
+        return False
+    if not _SPA_MOUNT_RE.search(body):
+        return False
+    soup = BeautifulSoup(body, "html.parser")
+    if not soup.find("script"):
+        return False
+    for tag in soup.find_all(["script", "style"]):
+        tag.decompose()
+    visible_tokens = _tokenize(soup.get_text(" ", strip=True))
+    return len(visible_tokens) <= 25
+
+
 def _is_generic_response(
     probe: RootResponse, calibration: RootResponse, calibration_token: str | None
 ) -> bool:
@@ -284,7 +311,8 @@ def _is_generic_response(
 
     Combine la comparaison lexicale (mots ≥ 0.90) et la similarité structurelle
     DOM après normalisation des jetons dynamiques (UUID, horodatages, nonces).
-    En cas de doute, on ne conclut pas au soft-404 (RF-12).
+    En cas de doute (notamment coquille SPA rendue côté client), on ne conclut
+    pas au soft-404 (RF-12).
     """
     probe_body = _normalize_dynamic_tokens(
         _strip_reflection(probe.body, _reflection_fragments(probe, calibration_token))
@@ -293,6 +321,8 @@ def _is_generic_response(
         _strip_reflection(calibration.body, _reflection_fragments(calibration, calibration_token))
     )
     if not probe_body or not calibration_body:
+        return False
+    if is_spa_shell(probe_body) and is_spa_shell(calibration_body):
         return False
     a, b = _tokenize(probe_body), _tokenize(calibration_body)
     words_ratio = len(a & b) / max(1, min(len(a), len(b)))

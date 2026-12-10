@@ -13,7 +13,7 @@ de réduire les faux positifs par corrélation et validation active non destruct
 ## Statut du projet
 
 <!-- TSCAN:COUNTERS:START -->
-✅ **Version 0.3.0 — Phases A (0.2.0) et B (0.3.0) livrées** : **55** règles YAML (`rules/`), **32** modules de détection (`src/tscan_core/scan/detections/`), **79** fichiers de tests (`tests/test_*.py`), **3** ADR (`docs/adr/`).
+✅ **Version 0.3.0 — Phases A (0.2.0) et B (0.3.0) livrées** : **55** règles YAML (`rules/`), **32** modules de détection (`src/tscan_core/scan/detections/`), **80** fichiers de tests (`tests/test_*.py`), **3** ADR (`docs/adr/`).
 <!-- TSCAN:COUNTERS:END -->
 
 Décisions d'architecture : voir [docs/adr/README.md](docs/adr/README.md).

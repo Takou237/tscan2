@@ -11,6 +11,7 @@ avec explication traçable — sans jamais poser `FALSE_POSITIVE` automatiquemen
 from __future__ import annotations
 
 import json
+from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
@@ -19,10 +20,31 @@ from tscan_core.models import Finding, FindingStatus, Scan, StatusHistory
 from tscan_core.status import AUTOMATIC_ACTOR, change_status
 
 
+def normalize_target_key(target: str | None) -> str:
+    """Normalise une URL ou hôte cible pour partager la mémoire FP entre variantes."""
+    raw = (target or "").strip()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        return raw.rstrip("/").lower()
+    parsed = urlparse(raw)
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    try:
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError:
+        pass
+    port = parsed.port
+    default_port = 80 if scheme == "http" else (443 if scheme == "https" else None)
+    port_part = f":{port}" if port is not None and port != default_port else ""
+    path = (parsed.path or "").rstrip("/")
+    return f"{scheme}://{host}{port_part}{path}"
+
+
 def _human_fp_index(session: Session, target: str | None = None) -> dict[str, tuple[str, str]]:
     """Indexe `{fingerprint: (changed_by, changed_at_iso)}` des verdicts humains `FALSE_POSITIVE`."""
     query = (
-        session.query(Finding, StatusHistory)
+        session.query(Finding, StatusHistory, Scan.target)
         .join(StatusHistory, StatusHistory.finding_id == Finding.id)
         .join(Scan, Scan.id == Finding.scan_id)
         .filter(
@@ -30,11 +52,12 @@ def _human_fp_index(session: Session, target: str | None = None) -> dict[str, tu
             StatusHistory.changed_by != AUTOMATIC_ACTOR,
         )
     )
-    if target is not None:
-        query = query.filter(Scan.target == target)
+    target_key = normalize_target_key(target) if target is not None else None
 
     index: dict[str, tuple[str, str]] = {}
-    for finding, hist in query.order_by(StatusHistory.changed_at.asc()).all():
+    for finding, hist, scan_target in query.order_by(StatusHistory.changed_at.asc()).all():
+        if target_key is not None and normalize_target_key(scan_target) != target_key:
+            continue
         fp = finding.fingerprint or compute_finding_fingerprint(finding)
         if fp:
             dt_iso = hist.changed_at.isoformat(timespec="seconds") if hist.changed_at else ""
@@ -56,13 +79,16 @@ def apply_fp_memory(
     query = session.query(Finding).filter(
         Finding.status.in_([FindingStatus.UNVALIDATED, FindingStatus.PROBABLE])
     )
+    target_key = normalize_target_key(target) if (scan_id is None and target is not None) else None
     if scan_id is not None:
         query = query.filter(Finding.scan_id == scan_id)
-    elif target is not None:
-        query = query.join(Finding.scan).filter(Scan.target == target)
 
     flagged = 0
     for finding in query.all():
+        if target_key is not None:
+            scan_target = finding.scan.target if finding.scan is not None else None
+            if normalize_target_key(scan_target) != target_key:
+                continue
         fp = finding.fingerprint or compute_finding_fingerprint(finding)
         if not fp or fp not in fp_index:
             continue

@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QStackedWidget,
     QStyle,
@@ -132,15 +133,20 @@ class QuickStartPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         root = QVBoxLayout(self)
-        root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(10)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
         self.stack = QStackedWidget()
-        root.addWidget(self.stack)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(self.stack)
+        root.addWidget(scroll)
 
         # --- Page 0 : Accueil (cartes d'action façon ZAP) ---
         welcome = QWidget()
         w_layout = QVBoxLayout(welcome)
+        w_layout.setContentsMargins(14, 12, 14, 12)
         w_layout.setSpacing(12)
 
         title = QLabel("Bienvenue dans Tscan")
@@ -189,8 +195,10 @@ class QuickStartPanel(QWidget):
 
         quick_bar = QHBoxLayout()
         corr_btn = QPushButton("Corréler les constats en base")
+        corr_btn.setMinimumHeight(28)
         corr_btn.clicked.connect(self.correlate_requested.emit)
         adv_btn = QPushButton("Scan avec options avancées…")
+        adv_btn.setMinimumHeight(28)
         adv_btn.clicked.connect(self.advanced_scan_requested.emit)
         quick_bar.addWidget(corr_btn)
         quick_bar.addWidget(adv_btn)
@@ -201,10 +209,12 @@ class QuickStartPanel(QWidget):
         # --- Page 1 : Formulaire Scan actif rapide (façon Automated Scan de ZAP) ---
         scan_page = QWidget()
         s_layout = QVBoxLayout(scan_page)
+        s_layout.setContentsMargins(14, 12, 14, 12)
         s_layout.setSpacing(10)
 
         head_row = QHBoxLayout()
         back_btn = QPushButton("< Retour")
+        back_btn.setMinimumHeight(28)
         back_btn.clicked.connect(lambda: self.stack.setCurrentIndex(0))
         scan_title = QLabel("Scan actif rapide (Automated Scan)")
         scan_title.setObjectName("quickTitle")
@@ -224,10 +234,12 @@ class QuickStartPanel(QWidget):
         form = QFormLayout()
         form.setSpacing(8)
         self.url_edit = QLineEdit()
+        self.url_edit.setMinimumHeight(28)
         self.url_edit.setPlaceholderText("https://exemple.cible/")
         form.addRow("URL cible :", self.url_edit)
 
         self.preset_combo = QComboBox()
+        self.preset_combo.setMinimumHeight(28)
         self.preset_combo.addItem("Toutes les détections non destructives (défaut)", None)
         self.preset_combo.addItem(
             "Reconnaissance + En-têtes + TLS",
@@ -237,9 +249,18 @@ class QuickStartPanel(QWidget):
             "Audit web ciblé (XSS, SQLi, CSRF, SSRF, Path Traversal)",
             "recon,xss,sqli,csrf,ssrf,path-traversal,open-redirect,cors",
         )
+        self.preset_combo.addItem(
+            "Tout lancer (les 3 profils combinés — audit complet)",
+            "__ALL__",
+        )
+        self.preset_combo.setToolTip(
+            "« Toutes les détections non destructives » et « Tout lancer » activent l'ensemble "
+            "des modules de détection (Recon, En-têtes, TLS, XSS, SQLi, CSRF, SSRF, Path Traversal, etc.)."
+        )
         form.addRow("Profil de tests :", self.preset_combo)
 
         self.max_pages_spin = QSpinBox()
+        self.max_pages_spin.setMinimumHeight(28)
         self.max_pages_spin.setRange(0, 500)
         self.max_pages_spin.setValue(40)
         self.max_pages_spin.setSpecialValueText("Illimité")
@@ -248,27 +269,33 @@ class QuickStartPanel(QWidget):
         self.ajax_spider_check = QCheckBox(
             "Utiliser l'AJAX Spider (Playwright — rendu JavaScript / SPA)"
         )
+        self.ajax_spider_check.setMinimumHeight(24)
         form.addRow("", self.ajax_spider_check)
 
         self.unsafe_mode_check = QCheckBox(
             "Mode potentiellement destructif : requêtes POST / PUT / DELETE (ES-03)"
         )
+        self.unsafe_mode_check.setMinimumHeight(24)
         form.addRow("", self.unsafe_mode_check)
 
         self.authorized_check = QCheckBox(
             "Je confirme disposer d'une autorisation explicite pour tester cette cible (ES-01)"
         )
+        self.authorized_check.setMinimumHeight(24)
         form.addRow("", self.authorized_check)
         s_layout.addLayout(form)
 
         btn_row = QHBoxLayout()
         self.launch_btn = QPushButton("Lancer le scan")
         self.launch_btn.setObjectName("primaryButton")
+        self.launch_btn.setMinimumHeight(30)
         self.launch_btn.clicked.connect(self._emit_scan)
         self.stop_btn = QPushButton("Arrêter")
+        self.stop_btn.setMinimumHeight(30)
         self.stop_btn.setEnabled(False)
         self.stop_btn.clicked.connect(self.stop_requested.emit)
         adv2_btn = QPushButton("Options avancées…")
+        adv2_btn.setMinimumHeight(30)
         adv2_btn.clicked.connect(self.advanced_scan_requested.emit)
         btn_row.addWidget(self.launch_btn)
         btn_row.addWidget(self.stop_btn)
@@ -296,6 +323,7 @@ class QuickStartPanel(QWidget):
     ) -> QFrame:
         card = QFrame()
         card.setObjectName("quickCard")
+        card.setMinimumHeight(140)
         lay = QVBoxLayout(card)
         lay.setSpacing(6)
         icon_lbl = QLabel()
@@ -304,7 +332,9 @@ class QuickStartPanel(QWidget):
         d_lbl = QLabel(desc)
         d_lbl.setObjectName("quickSubtitle")
         d_lbl.setWordWrap(True)
+        d_lbl.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         btn = QPushButton(btn_text)
+        btn.setMinimumHeight(28)
         if primary:
             btn.setObjectName("primaryButton")
         btn.clicked.connect(callback)

@@ -311,23 +311,68 @@ def _precise_reobserve(
         headers = None
 
     signal_type = probe_info.get("signal_type")
-    if signal_type == "open_redirect":
-        # Ne pas suivre la redirection vers un domaine externe fictif (.invalid).
-        with httpx.Client(
-            follow_redirects=False, timeout=_REVERIFY_KWARGS["timeout"]
-        ) as redirect_client:
-            page = fetch_url(redirect_client, request_url, headers=headers, **_REVERIFY_KWARGS)
+    follow_redirects = signal_type != "open_redirect"
+    headers_key = tuple(sorted(headers.items())) if headers else ()
+    cache_key = ("_precise_get", request_url, follow_redirects, headers_key)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        if isinstance(cached, ReconError):
+            raise cached
+        page = cached
     else:
-        page = fetch_url(client, request_url, headers=headers, **_REVERIFY_KWARGS)
-    notify(on_event, "confirm", f"GET {request_url} -> {page.status_code}", None)
+        try:
+            if not follow_redirects:
+                # Ne pas suivre la redirection vers un domaine externe fictif (.invalid).
+                with httpx.Client(
+                    follow_redirects=False, timeout=_REVERIFY_KWARGS["timeout"]
+                ) as redirect_client:
+                    page = fetch_url(redirect_client, request_url, headers=headers, **_REVERIFY_KWARGS)
+            else:
+                page = fetch_url(client, request_url, headers=headers, **_REVERIFY_KWARGS)
+        except ReconError as exc:
+            cache[cache_key] = exc
+            raise
+        cache[cache_key] = page
+        notify(on_event, "confirm", f"GET {request_url} -> {page.status_code}", None)
 
     signals = probe_info.get("signals")
     if isinstance(signals, list) and signals:
-        return all(_recheck_signal(sig, page) for sig in signals)
-
-    if signal_type is None:
+        ok = all(_recheck_signal(sig, page) for sig in signals)
+    elif signal_type is None:
         return False
-    return _recheck_special(signal_type, probe_info, page)
+    else:
+        ok = _recheck_special(signal_type, probe_info, page)
+
+    if not ok:
+        return False
+
+    differential = probe_info.get("differential")
+    if isinstance(differential, dict) and signal_type == "body_marker":
+        return _recheck_differential(differential, probe_info, client, headers, on_event)
+    return True
+
+
+def _recheck_differential(
+    differential: dict,
+    probe_info: dict,
+    client,
+    headers: dict[str, str] | None,
+    on_event,
+) -> bool:
+    """Re-vérifie les contrôles négatifs différentiels (baseline et charge corrigée)."""
+    marker = str(probe_info.get("signal_value") or "").lower()
+    if not marker:
+        return True
+
+    for key in ("baseline_url", "corrected_url"):
+        url = differential.get(key)
+        if not isinstance(url, str) or not url:
+            continue
+        resp = fetch_url(client, url, headers=headers, **_REVERIFY_KWARGS)
+        notify(on_event, "confirm", f"GET {url} -> {resp.status_code} ({key})", None)
+        if resp.body and marker in resp.body.lower():
+            return False
+    return True
 
 
 def _recheck_signal(signal: dict, page) -> bool:

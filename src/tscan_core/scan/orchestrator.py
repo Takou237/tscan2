@@ -222,11 +222,8 @@ def run_recon_scan(
             raise ScanConfigError(str(exc)) from exc
 
     # La sentinelle anti soft-404 des détections actives (P2) est calibrée
-    # une fois par scan : le cache mémoire est réinitialisé ici pour qu'aucune
-    # calibration d'un scan précédent ne fuite dans celui-ci.
+    # une fois par scan : le cache mémoire est isolé par `observations`.
     from tscan_core.scan.detections.sentinel import reset_calibration
-
-    reset_calibration()
 
     if interrupt is None:
         interrupt = ScanInterrupt()
@@ -277,6 +274,7 @@ def run_recon_scan(
         session.add(scan)
         session.commit()  # le scan est tracé dès le départ, même si le réseau échoue
 
+    reset_calibration(observations)
     technologies: list[TechnologyMatch] = []
     findings: list[FindingInfo] = []
     if http_client is None:
